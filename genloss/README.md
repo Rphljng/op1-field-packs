@@ -9,8 +9,13 @@ The effect is made after the Chase Bliss Generation Loss MKII: its parts and the
 wow, flutter, failures, machines and hiss after what one such pedal did to tones, noise and silence (see "Measured
 against a pedal"). It is not a copy of that pedal's code, and this pack has nothing to do with Chase Bliss Audio.
 
-> **Version 9 (2026-12-07): ran on one unit, where its owner looked at the page and found it right. What it costs
-> there, the sound and a frame of the page, has not been read from the unit's log.**
+> **Version 10 (2026-12-07): ran on one unit.** It is version 9 with two changes: the snags come from the start of
+> `fail`, small ones first, and the blue knob held down is wow at its most for as long. Its owner found on the
+> unit: the blue knob works, tapped and held; the page and its movement are right; the snags' switch is still
+> hard to hear at low `fail` (with the drops off, failure seems gone). What it costs there has not been read from
+> the unit's log.
+> Version 9 (2026-12-07) ran on one unit, where its owner looked at the page and found it right. What it costs
+> there, the sound and a frame of the page, has not been read from the unit's log.
 > Version 2 (wow, flutter and failure made anew from a measurement) ran on one unit and its owner found it close to
 > the pedal. Version 3 (saturate further at its top, failure laid out more gently, hiss, the machine on a click of
 > the red knob) was built and not reported back from a unit. Version 4 is made from a second measurement: the
@@ -38,12 +43,19 @@ against a pedal"). It is not a copy of that pedal's code, and this pack has noth
 dict, toy, cassette, reel, and round again, which is the order of the pedal's knob. A sound starts on `porta`. With shift held it goes the other way. The machine's name
 stands under the picture, and the picture is the machine's.
 
+**The blue knob held down** is wow at 100 for as long as it is held, whatever the knob says: a dip of the pitch
+begins the moment it goes down (about a tenth down, 0.07 to 0.6 seconds long), more follow while it is held, and the
+one on its way when it comes up ends whole. So a tap is one dip on a tape that is otherwise still: the pedal's AUX
+switch, used that way. The page's wow reads 100 meanwhile.
+
 **The grey knob clicked** goes through what failure does: `drop+snag` (all of it), `drop` (drops and crinkles: no
 snags, no pops), `snag` (snags and pops: no drops, no crinkles), `neither` (failure does nothing), and round again;
 with shift held the other way. Beside the machine's name the page says what is left out: `NO SNAG`, `NO DROP`,
-`NO FAIL`, and nothing while all of it plays. Below 80 of `fail` there are hardly any snags,
-and the pops are quiet and few: there `snag` is next to clean, and what is heard of failure is the crinkles, which
-`drop` keeps. The two are named after two of the pedal's switches and do more than those: with both of the pedal's
+`NO FAIL`, and nothing while all of it plays. The snags come from the start of `fail`, few and small at first: at
+20 one every three seconds or so, the pitch dipping by a tenth at the most; at 50 one a second and half a full one;
+from 80 on full ones. This is not the pedal's way, which has hardly any up to its 12 o'clock: up to version 9 it
+was the pack's too, and its owner found that the switch for them then made next to no difference. The pops are
+quiet and few. The two are named after two of the pedal's switches and do more than those: with both of the pedal's
 set, its long drops and its snags are gone and it crinkles on (measured, the first session's last two takes). That
 the crinkles go with the drops here is this pack's own.
 
@@ -107,7 +119,7 @@ that part is this pack's own, the pedal's saturation was measured with its model
 Of the three not made, 2 is between 1 and 3, 8 is close to 7, and 10 is nearly the plain tape.
 
 The failures, the same in every machine: a **drop** is the sound falling away for a twentieth to a fifth of a
-second; a **snag** is the tape sticking for a fiftieth of a second, the pitch falling by a third and back; a
+second; a **snag** is the tape sticking for a fiftieth of a second, the pitch falling by a third and back (by less at a low `fail`); a
 **crinkle** is the tape leaving the head for a few thousandths of a second, which takes the highs first, up to forty
 times a second: this is what crumbles. With them a quiet pop now and then, heard with no sound going in too.
 
@@ -217,7 +229,7 @@ one setting (wow, flutter, saturate, mix, high, low, fail, model 0 to 9, hiss, a
 python3 -I tests/genloss_listen.py my-song.wav --knobs 40 30 60 100 0 100 20 2 30
 ```
 
-`tests/genloss_test.cpp` holds the checks of the sound (80 of them).
+`tests/genloss_test.cpp` holds the checks of the sound (91 of them).
 
 ## What to look at on the unit
 
@@ -231,7 +243,11 @@ python3 -I tests/genloss_listen.py my-song.wav --knobs 40 30 60 100 0 100 20 2 3
    (`no room`, `switched off`), they lie over the picture's top.
 4. The four knobs move the sound as the table says. No clicks while a knob turns.
 5. Shift held shows high, low, fail and hiss in the corners; shift and a knob moves these, and only these: two steps a click of the knob.
-6. **The red knob pressed and let go** goes to the next machine, **the grey knob** to the next of failure's kinds,
+6. **The blue knob held down** (version 10, new): the pitch dips at once and wow is at its most for as long as it
+   is held; the page's wow reads 100 meanwhile. Let go, the dip on its way ends and wow is the knob's again. Does
+   the press arrive on the effect's page at all, and does the firmware do anything of its own with it there? The
+   pitch stays a little high for a few seconds after a deep dip, as it does after any of wow's.
+   **The red knob pressed and let go** goes to the next machine, **the grey knob** to the next of failure's kinds,
    and with shift held each goes back. Does a press do anything else on the unit (anything the firmware itself does
    with it on an effect's page)? A small tick in the sound when the machine changes is to be expected.
 7. Save the sound, pick another, come back: the four values under shift, the machine and failure's kinds are as they were. The

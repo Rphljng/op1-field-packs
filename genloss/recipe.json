@@ -1,7 +1,7 @@
 {
-  "about": "A worn tape machine taken apart, as an effect in the unit's own lists of effects, for a sound (shift and T3) and for the master (the mixer's list). Wow, flutter, saturate and mix on the four knobs; with shift held on its page, a high pass, a low pass, failure and hiss; on the page, the four values in its corners and a picture of the machine in the middle, drawn by the pack itself; the red knob clicked, the next of eight machines; the third knob clicked, failure with or without its drops and snags. Its parts follow what the manual of Chase Bliss's Generation Loss MKII says that pedal's parts do; it is not that pedal and holds nothing of it. It stands on the unit's phone: a sound saved with it keeps phone's name and four knobs, switched off, and plays dry on a unit without the pack. The six values of its own are kept with the sound. It changes no place of the firmware and needs the base.",
+  "about": "A worn tape machine taken apart, as an effect in the unit's own lists of effects, for a sound (shift and T3) and for the master (the mixer's list). Wow, flutter, saturate and mix on the four knobs; with shift held on its page, a high pass, a low pass, failure and hiss; on the page, the four values in its corners and a picture of the machine in the middle, drawn by the pack itself; the red knob clicked, the next of eight machines; the third knob clicked, failure with or without its drops and snags. The blue knob held down, wow at its most for as long. Its parts follow what the manual of Chase Bliss's Generation Loss MKII says that pedal's parts do; it is not that pedal and holds nothing of it. It stands on the unit's phone: a sound saved with it keeps phone's name and four knobs, switched off, and plays dry on a unit without the pack. The six values of its own are kept with the sound. It changes no place of the firmware and needs the base.",
   "name": "genloss",
-  "version": 9,
+  "version": 10,
   "interface": 1,
   "build": "genloss",
   "sources": [
@@ -27,7 +27,7 @@
         "mono": false,
         "tails": true,
         "cycles": 84000,
-        "state_bytes": 67876,
+        "state_bytes": 67880,
         "state_align": 4,
         "process": "genloss_process",
         "reset": null,

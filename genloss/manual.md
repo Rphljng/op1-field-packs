@@ -27,6 +27,12 @@ The unit's own key switches it on and off, as any effect. Off, the page reads OF
 
 Each goes from 0 to 100, and the unit's LFOs and its random key move them as they move any effect's knobs. The page shows each value in its corner, under its name in the knob's colour.
 
+## One dip of the pitch
+
+hold `blue`
+
+Press the blue knob down: the pitch dips at once, and wow is at 100 for as long as you hold it, whatever the knob says. Let go and the dip on its way ends; wow is the knob's again. A short press is one dip on a tape that is otherwise still.
+
 ## With shift held
 
 hold `shift`
@@ -70,7 +76,7 @@ A tap on the grey knob chooses which of failure's kinds play, and round again. W
 | NO DROP | snags and pops: the tape sticks and the pitch jerks |
 | NO FAIL | nothing: fail does nothing |
 
-> Up to about 30, fail is a tape with small faults. Beyond that it is a broken one. Snags come only near the top.
+> Up to about 30, fail is a tape with small faults. Beyond that it is a broken one. Snags are few and small at first and grow with fail.
 
 ## The picture
 

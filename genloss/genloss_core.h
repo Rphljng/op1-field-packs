@@ -68,7 +68,10 @@
 //             or one time in five only 10 dB down. One in three seconds at the pedal's 12 o'clock, close to one a
 //             second at the most
 //   snags     the tape sticks for 19 to 29 ms: the pitch falls by two to four tenths and is back, and the head is
-//             5 ms further behind. Often two or three in a row. Hardly any up to 12 o'clock, one a second at the most
+//             5 ms further behind. Often two or three in a row. The pedal has hardly any up to 12 o'clock and one a
+//             second at the most. Here they come from the knob's start, small ones first (a snag at 10 is a quarter
+//             of a full one, at 80 a whole one): the owner's wish, since a switch for them that is heard only near
+//             the top is of little use
 //   pops      a thump of 1.5 ms, 60 dB under full scale and now and then 45, with the crinkles: a few a second at 12 o'clock, fifteen at
 //             the most
 //
@@ -91,8 +94,9 @@ enum { TAPE_SHELF = 41091 };
 
 // The knobs: `model` 0 to TAPE_MODELS - 1, the others 0 to 100. `high` 0 and `low` 100 leave the band to the model.
 // `drops_off`, when not 0, takes the drops and the crinkles out of what `failure` does, `snags_off` the snags and
-// the pops.
-struct TapeKnobs { int wow, flutter, saturate, mix, high, low, failure, model, hiss, drops_off, snags_off; };
+// the pops. `wow_most`, while not 0, is wow at 100 whatever `wow` is: the knob held down. An event of wow begins the
+// moment it is, the pitch going down, and the event on its way when it is let go ends as deep as it began.
+struct TapeKnobs { int wow, flutter, saturate, mix, high, low, failure, model, hiss, drops_off, snags_off, wow_most; };
 
 // What one side keeps between frames. rumble: 28 bits to full scale, rumble2: 27.
 struct TapeSide {
@@ -154,6 +158,7 @@ struct Tape {
     u32 noise;                    // the random numbers' word, never 0
     int wow, flutter;             // the depths as they are now: wow's way a block at an event's peak, flutter's swing
     u32 wow_rest;                 // blocks until wow's next event
+    u32 wow_kept;                 // wow is at its most: the knob is held down, or was when the event on its way began
     u32 wow_rate, wow_at;         // an event: its step a block (0: none) and where it is, of 2^24
     u32 wow_skew; int wow_down;   // which of the eight shapes, and whether the pitch goes down
     int wow_size, wow_dull;       // how much of the full depth, and how far the highs close with it: 65536ths
@@ -214,8 +219,11 @@ static const int TAPE_CRINKLE_CHANCE[TAPE_POINTS] = { 0, 81420, 162840, 271400, 
 static const int TAPE_CRINKLE_DEEP[TAPE_POINTS] = { 0, 4227, 8454, 14090, 21234, 28377, 38332, 51131, 65536, 65536, 65536 };
 // Drops: 0.01, 0.03, 0.04, 0.07, 0.09, 0.13, 0.19, 0.28, 0.43 and 1.15 a second.
 static const int TAPE_DROP_CHANCE[TAPE_POINTS] = { 0, 321, 643, 1071, 1680, 2289, 3226, 4533, 6793, 10494, 28000 };
-// Snags, the first of a row: none to speak of up to 80, then 0.04 and 0.6 a second.
-static const int TAPE_SNAG_CHANCE[TAPE_POINTS] = { 0, 0, 0, 0, 3, 6, 24, 71, 237, 913, 14609 };
+// Snags, the first of a row: 0.08, 0.16, 0.24, 0.31, 0.38, 0.44, 0.49, 0.53, 0.57 and 0.6 a second (the pedal's are
+// 0.04 at 90 and 0.6 at 100) ...
+static const int TAPE_SNAG_CHANCE[TAPE_POINTS] = { 0, 1948, 3896, 5844, 7548, 9252, 10713, 11931, 12904, 13878, 14609 };
+// ... and how much of a full snag one is, 65536ths: a quarter at 10, a whole one from 80 on.
+static const int TAPE_SNAG_DEEP[TAPE_POINTS] = { 0, 16384, 22938, 29491, 36045, 42598, 49152, 57344, 65536, 65536, 65536 };
 // Pops: 0.02, 0.05, 0.08, 0.2, 0.3, 0.6, 1, 1.9, 3.7 and 15 a second.
 static const int TAPE_POP_CHANCE[TAPE_POINTS] = { 0, 559, 1118, 1863, 4656, 7450, 13944, 24616, 46550, 91305, 365220 };
 // The nearest the head reads, one frame behind what was just written, and the furthest: the three frames the curve
@@ -430,7 +438,23 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
     // The knobs' goals, and each value a step toward its goal.
     const TapeModel* model = &TAPE_MODEL[tape_held(knobs->model, 0, TAPE_MODELS - 1)];
     int hot = tape_squared(tape_gain(knobs->saturate));
-    int wow_goal = tape_along(TAPE_WOW_DEEP, knobs->wow);
+    // Wow's knob held down: wow at its most from now on, and until the event on its way when it is let go has
+    // ended. An event begins the moment it goes down, the pitch falling, as deep as it gets at once; one that was
+    // on its way ends there (wow at 0 has such events too, of no depth: waiting for one to end would make the
+    // knob late).
+    bool pushed = false;
+    if (knobs->wow_most) {
+        if (!t->wow_kept) {
+            t->wow_kept = 1;
+            t->wow_rest = 0;
+            t->wow_rate = 0;
+            pushed = true;
+        }
+    } else if (t->wow_kept && !t->wow_rate) {
+        t->wow_kept = 0;
+    }
+    int wow_knob = t->wow_kept ? TAPE_KNOB_MOST : knobs->wow;
+    int wow_goal = tape_along(TAPE_WOW_DEEP, wow_knob);
     int flutter_goal = tape_along(TAPE_FLUTTER_DEEP, knobs->flutter);
     int drive_goal = tape_times(tape_along(TAPE_DRIVE, knobs->saturate), model->heat);
     int makeup_goal = tape_along(TAPE_MAKEUP, knobs->saturate);
@@ -441,7 +465,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
     int hiss_goal = tape_along(TAPE_HISS, knobs->hiss);
     int mix_goal = (int)tape_gain(knobs->mix);
     int mix_was = snap ? mix_goal : t->mix;
-    t->wow = snap ? wow_goal : tape_toward(t->wow, wow_goal, 5);
+    t->wow = snap || pushed ? wow_goal : tape_toward(t->wow, wow_goal, 5);
     t->flutter = snap ? flutter_goal : tape_toward(t->flutter, flutter_goal, 5);
     t->drive = snap ? drive_goal : tape_toward(t->drive, drive_goal, 3);
     t->makeup = snap ? makeup_goal : tape_toward(t->makeup, makeup_goal, 3);
@@ -480,7 +504,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
             t->wow_skew = (r >> 12) & 7u;
             t->wow_size = 62587 + (int)((r >> 15) & 2047u);                  // 0.955 to 0.985 of the full depth
             t->wow_dull = 22938 + (int)((r >> 20) & 255u) * 167;             // 0.35 to 1
-            t->wow_down = (int)((r >> 28) & 1u);
+            t->wow_down = pushed ? 1 : (int)((r >> 28) & 1u);
             // The head needs room: near the line's start the pitch cannot rise, near its end it cannot fall.
             if (t->ramp - TAPE_NEAREST < t->wow * 48) t->wow_down = 1;
             else if (TAPE_FAR - t->ramp < t->wow * 210) t->wow_down = 0;
@@ -489,7 +513,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
         if (t->wow_at >= (1u << 24)) {                                       // over: a rest of 0.4 to 1.9 of the usual
             u32 m = tape_random(t) & 1023u;
             t->wow_rate = 0;
-            t->wow_rest = ((u32)tape_along(TAPE_WOW_GAP, knobs->wow) * (410u + m + (m >> 1))) >> 10;
+            t->wow_rest = ((u32)tape_along(TAPE_WOW_GAP, wow_knob) * (410u + m + (m >> 1))) >> 10;
         } else {
             // x, the way to the peak as a part of the rise or of the fall; the shape is (1 - x^2)(1 - x^2 / 4)
             // down and (1 - x^2)(1 + x^2 / 4) up: the pedal's dips are a little slimmer than its rises.
@@ -545,7 +569,8 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
         if (now_ && TAPE_FAR - t->ramp > TAPE_SNAG_ROOM) {
             u32 q = tape_random(t);
             t->snag_length = t->snag_left = 13u + (q & 7u);                  // 19 to 29 ms
-            t->snag_step = (int)(880000u + ((q >> 4) & 1023u) * 690u) >> 2;         // the pitch down by 0.21 to 0.38 at the peak
+            // A full one takes the pitch down by 0.21 to 0.38 at the peak; a small one by its part of that.
+            t->snag_step = tape_times((int)(880000u + ((q >> 4) & 1023u) * 690u) >> 2, tape_along(TAPE_SNAG_DEEP, knobs->failure));
             t->snag_again = (q & 0x4000u) ? 20u + ((q >> 16) & 63u) : 0u;    // every other one has another 30 to 120 ms on
         }
     }

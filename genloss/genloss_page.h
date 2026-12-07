@@ -541,7 +541,8 @@ static void page_paint(void* canvas, const PageLook* look) {
         page_now.pen[i] = off ? page_shade(PAGE_COLOUR[i], PAGE_OFF_SHADE) : dropped ? page_shade(PAGE_COLOUR[i], PAGE_DROP_SHADE) : PAGE_COLOUR[i];
 
     // The picture, and what lies over it: hiss's specks and a pop's cross.
-    page_now.jolt = snagged ? PAGE_SNAG_JOLT : 0;
+    // A snag's jolt: the whole of it from failure 75 on, where a snag is a full one, less for the small ones below.
+    page_now.jolt = !snagged ? 0 : failure >= 75 ? PAGE_SNAG_JOLT : failure >= 40 ? 2 : 1;
     switch (look->picture) {
         case PAGE_VHS: page_vhs(0); break;
         case PAGE_VHS_3: page_vhs_3(); break;

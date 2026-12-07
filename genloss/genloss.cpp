@@ -26,6 +26,9 @@
 //     fails     the third knob, failure's: which of failure's kinds play: all of them; drops and crinkles (no snags,
 //               no pops); snags and pops (no drops, no crinkles); none, which leaves failure doing nothing; and
 //               round again; with shift held the one before
+//   A knob held down, on the page:
+//     wow       the blue knob: wow at 100 for as long as it is held, whatever the knob says: an event of wow begins
+//               the moment it goes down, the pitch falling, and the one on its way when it comes up ends whole
 //   These six are the pack's own, kept with the sound (level 7: a member `genloss_more` in the sound's file, written
 //   when the unit saves the sound), with the master in the base's store, and with a wagon of a train.
 //
@@ -46,7 +49,7 @@
 enum { EFFECT = 0, BLOCK_LEVEL_8 = 44, FRAME_LEVEL_4 = 40, INPUT_LEVEL_2 = 36, VALUES = 4, SAID_MOST = 16, PERCENT = 100 };
 enum { WOW = 0, FLUTTER = 1, SATURATE = 2, MIX = 3 };
 // The working memory of one place the effect plays at: the recipe asks exactly this.
-enum { STATE_BYTES = 67876 };
+enum { STATE_BYTES = 67880 };
 static_assert(sizeof(Tape) == STATE_BYTES, "the recipe's state_bytes is the tape's size");
 
 // The pack's own card, written by tools/pack_build.py from its recipe.
@@ -90,6 +93,9 @@ static inline u32 more_at(u32 place) {
 // by `process` alone, read by the frame function.
 static volatile u32 shown_where, shown_how;
 static volatile u32 heard;
+// The blue knob is held down on the page: 1 while it is. Written by the input function, and by the frame function
+// when the page is no longer up; read by `process` and the frame function.
+static volatile u32 wow_held;
 
 extern "C" void genloss_process(const Op1fEffectBlock* now) OP1F_NAMED("genloss_process");
 extern "C" void genloss_process(const Op1fEffectBlock* now) {
@@ -108,10 +114,12 @@ extern "C" void genloss_process(const Op1fEffectBlock* now) {
     TapeKnobs knobs = { v[WOW], v[FLUTTER], v[SATURATE], v[MIX],
                         (int)more_percent(word, HIGH_AT), (int)more_percent(word, LOW_AT), (int)more_percent(word, FAILURE_AT),
                         (int)((word >> MODEL_AT) & 15u), (int)more_percent(word, HISS_AT),
-                        fails == (u32)FAILS_SNAGS || fails == (u32)FAILS_NEITHER, fails == (u32)FAILS_DROPS || fails == (u32)FAILS_NEITHER };
+                        fails == (u32)FAILS_SNAGS || fails == (u32)FAILS_NEITHER, fails == (u32)FAILS_DROPS || fails == (u32)FAILS_NEITHER, 0 };
+    bool on_page = (shown_how & (u32)OP1F_SHOWN_UP) && at == more_at(shown_where);
+    knobs.wow_most = on_page && wow_held;                 // the blue knob held down: for the place on the page alone
     u32 drop_was = tape->drop_left, snag_was = tape->snag_left;
     tape_block(tape, now->left, now->right, now->frames, &knobs);
-    if ((shown_how & (u32)OP1F_SHOWN_UP) && at == more_at(shown_where)) {   // the place on the page: what its tape did, for the picture
+    if (on_page) {                                        // what its tape did, for the picture
         u32 said = heard;
         u32 snags = (said & (u32)PAGE_HEARD_SNAGS) + (tape->snag_left > snag_was ? 0x100u : 0u);
         u32 drops = (said & (u32)PAGE_HEARD_DROPS) + (tape->drop_left > drop_was ? 0x10000u : 0u);
@@ -148,14 +156,23 @@ static volatile u32 turned[VALUES];
 enum { CLICKS = 2, CLICK_FAILS = 0, CLICK_MODEL = 1 };
 static volatile u32 clicked[CLICKS];
 enum { CLICK_GREY = 56, CLICK_RED = 57 };                 // the firmware's keys for a knob pressed and let go, not turned
+enum { PRESS_BLUE = 61 };                                 // and for the blue knob going down and coming up
 
 extern "C" int genloss_input(const Op1fInput* e) OP1F_NAMED("genloss_input");
 extern "C" int genloss_input(const Op1fInput* e) {
     if (e->bytes < (u32)INPUT_LEVEL_2) return 0;
+    if (e->key == (u32)PRESS_BLUE && e->what == (u32)OP1F_UP) {   // let go, wherever the page is by now (the up of a
+        wow_held = 0;                                             // down that was taken comes here whatever is shown)
+        return 1;
+    }
     if (!(shown_how & (u32)OP1F_SHOWN_UP)) return 0;      // not this effect's page: the event is the unit's
     if (e->what == (u32)OP1F_TURN) {
         if (!e->shift || e->key >= (u32)VALUES) return 0; // a knob alone is the unit's: the effect's own value
         turned[e->key] = turned[e->key] + (u32)e->turn;
+        return 1;
+    }
+    if (e->key == (u32)PRESS_BLUE) {                      // held down, with shift or without
+        wow_held = 1;
         return 1;
     }
     if (e->key != (u32)CLICK_GREY && e->key != (u32)CLICK_RED) return 0;
@@ -356,6 +373,7 @@ static void paint(void* canvas, u32 where, u32 how, u32 shift, u32 ms) {
         int value = 0;
         look.value[i] = op1f_param_heard(&op1f_card_genloss, EFFECT, where, i, &value) == 0 ? tape_held(value, 0, PERCENT) : -1;   // as the sound plays it
     }
+    if (wow_held) look.value[WOW] = PERCENT;              // the blue knob held down: wow is at its most
     look.more[0] = (int)more_percent(word, HIGH_AT);
     look.more[1] = (int)more_percent(word, LOW_AT);
     look.more[2] = (int)more_percent(word, FAILURE_AT);
@@ -387,6 +405,7 @@ extern "C" void genloss_frame(const Op1fFrame* now) {
     } else {
         for (u32 k = 0; k < (u32)VALUES; ++k) page.taken[k] = turned[k];   // nothing waits for a page that is not up
         for (u32 k = 0; k < (u32)CLICKS; ++k) page.clicks[k] = clicked[k];
+        wow_held = 0;                                     // and no knob is held down for it
     }
     if (!now->disk) write_kept();
     if (now->page == &op1f_card_genloss && now->canvas != 0 && (how & (u32)OP1F_SHOWN_UP)) paint(now->canvas, where, how, now->shift, now->ms);

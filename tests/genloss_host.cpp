@@ -161,9 +161,10 @@ void demo(Sound* sound) {
 }
 
 int usage() {
-    std::fprintf(stderr, "genloss_host demo out.wav\ngenloss_host run in.wav out.wav wow flutter saturate mix high low failure model [hiss [fails]]\n"
+    std::fprintf(stderr, "genloss_host demo out.wav\ngenloss_host run in.wav out.wav wow flutter saturate mix high low failure model [hiss [fails [held ...]]]\n"
                          "  model 0 to 9 (off, vhs, porta, slow, dict, toy, reel, vhs 3, cam, cassette), the rest 0 to 100; hiss 0 if not given;\n"
-                         "  fails 0 drops and snags (if not given), 1 drops alone, 2 snags alone, 3 neither\n");
+                         "  fails 0 drops and snags (if not given), 1 drops alone, 2 snags alone, 3 neither;\n"
+                         "  held: wow's knob held down, as from:for in milliseconds (2000:150), as many as wanted\n");
     return 2;
 }
 
@@ -176,15 +177,22 @@ int main(int argc, char** argv) {
         if (!write_wav(argv[2], sound)) { std::fprintf(stderr, "cannot write %s\n", argv[2]); return 1; }
         return 0;
     }
-    if (argc < 12 || argc > 14 || std::strcmp(argv[1], "run") != 0) return usage();
+    if (argc < 12 || std::strcmp(argv[1], "run") != 0) return usage();
     Sound sound;
     std::string why;
     if (!read_wav(argv[2], &sound, &why)) { std::fprintf(stderr, "%s: %s\n", argv[2], why.c_str()); return 1; }
     if (sound.rate != 44100) std::fprintf(stderr, "%s is at %u Hz: played as if at 44100 Hz\n", argv[2], sound.rate);
     TapeKnobs knobs = { std::atoi(argv[4]), std::atoi(argv[5]), std::atoi(argv[6]), std::atoi(argv[7]),
                         std::atoi(argv[8]), std::atoi(argv[9]), std::atoi(argv[10]), std::atoi(argv[11]),
-                        argc >= 13 ? std::atoi(argv[12]) : 0, 0, 0 };
-    int fails = argc == 14 ? std::atoi(argv[13]) : 0;
+                        argc >= 13 ? std::atoi(argv[12]) : 0, 0, 0, 0 };
+    int fails = argc >= 14 ? std::atoi(argv[13]) : 0;
+    std::vector<std::pair<size_t, size_t> > held;             // wow's knob held down: from and to, in frames
+    for (int i = 14; i < argc; ++i) {
+        const char* colon = std::strchr(argv[i], ':');
+        if (!colon) return usage();
+        size_t from = (size_t)std::atoi(argv[i]) * 441 / 10;
+        held.push_back(std::make_pair(from, from + (size_t)std::atoi(colon + 1) * 441 / 10));
+    }
     knobs.drops_off = fails == 2 || fails == 3;
     knobs.snags_off = fails == 1 || fails == 3;
     size_t frames = sound.left.size() + 4410;                 // a tenth of a second more, for what the tape still holds
@@ -192,7 +200,11 @@ int main(int argc, char** argv) {
     sound.left.resize(frames, 0);
     sound.right.resize(frames, 0);
     Tape* tape = (Tape*)std::calloc(1, sizeof(Tape));         // all zero, as the base hands an instance its memory
-    for (size_t at = 0; at < frames; at += 64) tape_block(tape, &sound.left[at], &sound.right[at], 64, &knobs);
+    for (size_t at = 0; at < frames; at += 64) {
+        knobs.wow_most = 0;
+        for (size_t i = 0; i < held.size(); ++i) if (at >= held[i].first && at < held[i].second) knobs.wow_most = 1;
+        tape_block(tape, &sound.left[at], &sound.right[at], 64, &knobs);
+    }
     std::free(tape);
     if (!write_wav(argv[3], sound)) { std::fprintf(stderr, "cannot write %s\n", argv[3]); return 1; }
     return 0;

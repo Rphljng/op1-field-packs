@@ -9,6 +9,7 @@
 
 model: 0 off and 3 slow (neither in the round on the unit), 1 vhs, 2 porta, 4 dict, 5 toy, 6 reel, 7 vhs 3, 8 cam, 9 cassette; the others 0 to 100 (high 0 and low 100 are
 open). fails: 0 all of failure, 1 drops and crinkles, 2 snags and pops, 3 neither (failure does nothing).
+A setting in the list below may end with the times wow's knob (the blue one) is held down, as "from:for" in milliseconds.
 The files go to listen/genloss/ beside this repository's packs, numbered in the order worth hearing them.
 """
 
@@ -44,7 +45,7 @@ SETTINGS = [
     ("16-failure-100", (0, 0, 0, 100, 0, 100, 100, 2, 0)),
     ("17-failure-100-drop-drops-and-crinkles", (0, 0, 0, 100, 0, 100, 100, 2, 0, 1)),
     ("18-failure-100-snag-snags-and-pops", (0, 0, 0, 100, 0, 100, 100, 2, 0, 2)),
-    ("19-failure-40-snag-next-to-nothing", (0, 0, 0, 100, 0, 100, 40, 2, 0, 2)),
+    ("19-failure-40-snag-snags-and-pops", (0, 0, 0, 100, 0, 100, 40, 2, 0, 2)),
     ("20-wow-50", (50, 0, 0, 100, 0, 100, 0, 2, 0)),
     ("21-flutter-50", (0, 50, 0, 100, 0, 100, 0, 2, 0)),
     ("22-saturate-80", (0, 0, 80, 100, 0, 100, 0, 2, 0)),
@@ -52,6 +53,13 @@ SETTINGS = [
     ("24-porta-gentle", (30, 20, 35, 100, 0, 100, 30, 2, 30)),
     ("25-vhs-worn", (45, 35, 85, 100, 0, 100, 60, 1, 50)),
     ("26-everything-100-toy", (100, 100, 100, 100, 0, 100, 100, 5, 100)),
+    ("27-failure-10-snag-snags-and-pops", (0, 0, 0, 100, 0, 100, 10, 2, 0, 2)),
+    ("28-failure-20-snag-snags-and-pops", (0, 0, 0, 100, 0, 100, 20, 2, 0, 2)),
+    ("29-failure-20-drop-drops-and-crinkles", (0, 0, 0, 100, 0, 100, 20, 2, 0, 1)),
+    ("30-failure-30", (0, 0, 0, 100, 0, 100, 30, 2, 0)),
+    ("31-wow-0-blue-knob-tapped-four-times", (0, 0, 0, 100, 0, 100, 0, 2, 0, 0, "2000:120", "5000:120", "8000:120", "11000:120")),
+    ("32-wow-0-blue-knob-held-two-seconds-twice", (0, 0, 0, 100, 0, 100, 0, 2, 0, 0, "3000:2000", "9000:2000")),
+    ("33-porta-gentle-blue-knob-tapped", (30, 20, 35, 100, 0, 100, 30, 2, 30, 0, "2000:120", "5000:120", "8000:400", "11000:120")),
 ]
 
 
@@ -90,7 +98,8 @@ def main():
         subprocess.run([str(host), "run", str(source), str(target)] + [str(k) for k in knobs], check=True)
         print(f"{target.name}: wow {knobs[0]}, flutter {knobs[1]}, saturate {knobs[2]}, mix {knobs[3]}, high {knobs[4]}, "
               f"low {knobs[5]}, failure {knobs[6]}, model {MODELS[max(0, min(9, knobs[7]))]}, hiss {knobs[8]}"
-              + (f", fails: {FAILS[max(0, min(3, knobs[9]))]}" if len(knobs) > 9 else ""))
+              + (f", fails: {FAILS[max(0, min(3, knobs[9]))]}" if len(knobs) > 9 else "")
+              + (f", wow's knob held: {' '.join(knobs[10:])}" if len(knobs) > 10 else ""))
     print(f"in {out}")
     return 0
 

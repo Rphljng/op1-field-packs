@@ -422,29 +422,83 @@ int main() {
             check(mids_30 < 0.01, "failure 30: 1 kHz is down by 3 dB for less than a hundredth of the time (a drop now and then)", mids_30);
         }
         // Snags, read off the tape itself (a drop or a crinkle hides the pitch from a count of zero crossings):
-        // how many a second, and how much further behind the head is after one.
+        // how many a second, how much further behind the head is after one, and how far the pitch falls.
         {
-            Tape* tape = (Tape*)std::calloc(1, sizeof(Tape));
-            TapeKnobs k = knobs(0, 0, 0, 100, 0, 100, 100, OFF);
-            std::vector<int> quiet(64, 0), other(64, 0);
-            std::vector<double> steps;
-            double deepest = 0.0;
-            int before = 0, was = 0;
-            bool in_snag = false;
-            for (unsigned b = 0; b < 40u * 689u; ++b) {
-                tape_block(tape, &quiet[0], &other[0], 64, &k);
-                if (tape->snag_left && !in_snag) before = was;
-                if (in_snag && !tape->snag_left) steps.push_back((tape->ramp - before) / 65536.0);
-                if (tape->snag_left) deepest = std::fmax(deepest, (tape->ramp - was) / 65536.0 / 64.0);
-                in_snag = tape->snag_left != 0;
-                was = tape->ramp;
+            struct Snags { double a_second, usual, deepest; };
+            auto snags = [&](int failure) {
+                Tape* tape = (Tape*)std::calloc(1, sizeof(Tape));
+                TapeKnobs k = knobs(0, 0, 0, 100, 0, 100, failure, OFF);
+                std::vector<int> quiet(64, 0), other(64, 0);
+                std::vector<double> steps;
+                double deepest = 0.0;
+                int before = 0, was = 0;
+                bool in_snag = false;
+                for (unsigned b = 0; b < 120u * 689u; ++b) {
+                    tape_block(tape, &quiet[0], &other[0], 64, &k);
+                    if (tape->snag_left && !in_snag) before = was;
+                    if (in_snag && !tape->snag_left) steps.push_back((tape->ramp - before) / 65536.0);
+                    if (tape->snag_left) deepest = std::fmax(deepest, (tape->ramp - was) / 65536.0 / 64.0);
+                    in_snag = tape->snag_left != 0;
+                    was = tape->ramp;
+                }
+                std::free(tape);
+                std::sort(steps.begin(), steps.end());
+                Snags seen = { steps.size() / 120.0, steps.empty() ? 0.0 : steps[steps.size() / 2], deepest };
+                return seen;
+            };
+            Snags most = snags(100), half = snags(50), few = snags(20), fewest = snags(10);
+            check(most.a_second > 0.8 && most.a_second < 5.0, "failure 100: 0.8 to 5 snags a second", most.a_second);
+            check(most.usual > 130.0 && most.usual < 400.0, "failure 100: a snag leaves the head 130 to 400 frames further behind", most.usual);
+            check(most.deepest > 0.25 && most.deepest < 0.45, "failure 100: the pitch falls by 25 to 45 hundredths in the deepest", most.deepest);
+            // Below, they are fewer and smaller: heard from the knob's start, a tape with small faults.
+            check(few.a_second > 0.15 && few.a_second < 0.6, "failure 20: a snag every 2 to 7 seconds", few.a_second);
+            check(few.deepest > 0.06 && few.deepest < 0.15, "failure 20: the pitch falls by 6 to 15 hundredths in the deepest", few.deepest);
+            check(fewest.a_second > 0.05 && fewest.a_second < few.a_second && fewest.deepest < few.deepest, "failure 10: fewer and smaller than at 20", fewest.a_second);
+            check(half.a_second > few.a_second && half.a_second < most.a_second && half.deepest > few.deepest && half.deepest < most.deepest,
+                  "failure 50: between 20 and 100 in how many and how deep", half.a_second);
+        }
+        // Wow's knob held down: wow at its most while it is, whatever the knob says. Read off the tape itself.
+        {
+            // `held` blocks held from a second in, on a tape with wow at 0; what the head did before, in the half
+            // second from the press, and from two seconds after it was let go.
+            struct Held { double before, at_once, deepest, after; unsigned events; };
+            auto hold = [&](unsigned held, unsigned press) {
+                Tape* tape = (Tape*)std::calloc(1, sizeof(Tape));
+                TapeKnobs k = knobs(0, 0, 0, 100, 0, 100, 0, OFF);
+                std::vector<int> quiet(64, 0), other(64, 0);
+                Held seen = { 0.0, 0.0, 0.0, 0.0, 0u };
+                int was = 0;
+                bool in_event = false;
+                for (unsigned b = 0; b < press + held + 4u * 689u; ++b) {
+                    k.wow_most = b >= press && b < press + held;
+                    tape_block(tape, &quiet[0], &other[0], 64, &k);
+                    double fall = (tape->ramp - was) / 65536.0 / 64.0;       // the pitch down, as a part of itself
+                    if (b > 8u && b < press) seen.before = std::fmax(seen.before, std::fabs(fall));
+                    if (b >= press && b < press + 35u) seen.at_once = std::fmax(seen.at_once, fall);
+                    if (b >= press && b < press + held + 689u) seen.deepest = std::fmax(seen.deepest, fall);
+                    if (b >= press + held + 2u * 689u) seen.after = std::fmax(seen.after, fall);
+                    if (tape->wow_rate && !in_event && tape->wow_kept) ++seen.events;   // those at wow's most: wow at 0 has its own, of no depth
+                    in_event = tape->wow_rate != 0;
+                    was = tape->ramp;
+                }
+                std::free(tape);
+                return seen;
+            };
+            Held tap = hold(3, 689u), long_ = hold(2u * 689u, 689u);
+            check(tap.before == 0.0, "wow 0: the head stands still", tap.before);
+            check(tap.at_once > 0.005, "the knob held down: the pitch is falling within a twentieth of a second", tap.at_once);
+            check(tap.events == 1u && tap.deepest > 0.07 && tap.deepest < 0.11, "a tap of 4 ms: one event, whole, the pitch down by 7 to 11 hundredths", tap.deepest);
+            check(tap.after <= 0.0, "and two seconds on the pitch falls no more", tap.after);
+            check(long_.events >= 3u && long_.deepest > 0.07, "held for two seconds: three events or more", long_.events);
+            check(long_.after <= 0.0, "and let go, two seconds on the pitch falls no more", long_.after);
+            // Whenever it goes down: wow at 0 has events of no depth on their way, and none of them makes it late.
+            double slowest = 1.0, shallowest = 1.0;
+            for (unsigned press = 689u; press < 3u * 689u; press += 37u) {
+                Held seen = hold(3, press);
+                slowest = std::fmin(slowest, seen.at_once);
+                shallowest = std::fmin(shallowest, seen.deepest);
             }
-            std::free(tape);
-            std::sort(steps.begin(), steps.end());
-            double a_second = steps.size() / 40.0, usual = steps.empty() ? 0.0 : steps[steps.size() / 2];
-            check(a_second > 0.8 && a_second < 5.0, "failure 100: 0.8 to 5 snags a second", a_second);
-            check(usual > 130.0 && usual < 400.0, "failure 100: a snag leaves the head 130 to 400 frames further behind", usual);
-            check(deepest > 0.25 && deepest < 0.45, "failure 100: the pitch falls by 25 to 45 hundredths in the deepest", deepest);
+            check(slowest > 0.005 && shallowest > 0.07, "a tap at any of 38 moments: falling within a twentieth of a second, to 7 hundredths or more", slowest);
         }
         // Crinkles at the pedal's 12 o'clock (90): pieces of 2 ms; 5.5 kHz gives way far more often than 1 kHz.
         auto crinkled = [&](double hz, double under) {
