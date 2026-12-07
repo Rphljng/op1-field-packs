@@ -17,3 +17,7 @@ python3 -I build.py genloss
 needs a checkout of open-field with its toolchain beside this folder (`../open-field`), or where `--open-field` names it. The built file is `out/genloss.pack`; the one at the top of this repository is a copy of the version that is listed.
 
 Nothing here holds any part of the unit's firmware, its pictures or its fonts.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
