@@ -53,20 +53,25 @@
 // of that size, and a jolt of the pitch about three times a second, mostly down. The loudness stands
 // still, as the pedal's does with its model off.
 //
-// Failure is three things, the same in every machine (the pedal's does not change with its model: six of them were
-// measured). It has two switches, named after two of the pedal's: the drops' takes the drops and the crinkles out
-// (the tape leaving the head, for long or for a moment), the snags' the snags and the pops (the tape jerking). With
-// both, failure does nothing. This is not the pedal's way: with its drops and snags bypassed it still crinkles as
-// often (the first session's last two takes: the long and deep drops go, the short dips stay). That the crinkles go
-// with the drops here is the owner's wish, since they are most of what is heard below 12 o'clock. What is said of the
-// pedal's 12 o'clock here is `failure` 90, and its most is 100:
+// Failure is five things, the same in every machine (the pedal's does not change with its model: six of them were
+// measured). It has two switches, named after two of the pedal's, and sorted as the owner hears them: the drops'
+// takes the drops out, the moments of silence, and nothing else; the snags' takes out all that crackles and
+// crumbles: the crackle, the pops, the crinkles and the snags. With both, failure does nothing. This is not the
+// pedal's way: with its drops and snags bypassed it still crinkles as often (the first session's last two takes:
+// the long and deep drops go, the short dips stay). What is said of the pedal's 12 o'clock here is `failure` 90,
+// and its most is 100:
+//   crackle   ticks of a frame to a few, added to what goes onto the tape, so they are heard with no sound going
+//             in, as hiss is, and take the machine's colour: 3 a second at 10, 6 at 20, 22 at 50, 130 at the most,
+//             most of them 45 dB and more under full scale, one now and then 31. Not measured on the pedal, whose
+//             failure is heard with nothing going in too: the owner's ear, and this code's guess
 //   crinkles  the tape leaves the head for 3 to 8 ms and the highs go first: both low passes close, to 4 kHz or so
 //             most times, to 2 kHz and less three times in eight, to a few hundred Hz now and then, and open again.
 //             Up to 40 times a second from the pedal's 12 o'clock on. This is what crumbles. Below 12 o'clock the pedal was not measured: here they
 //             come in more shallow and less often
-//   drops     the tape's sound falls away in about 10 ms, stays away for 25 to 200 ms and is back in 5: silence,
-//             or one time in five only 10 dB down. One in three seconds at the pedal's 12 o'clock, close to one a
-//             second at the most
+//   drops     the tape's sound falls away in about 10 ms, stays away for 25 to 200 ms (to 100 below `failure`
+//             50) and is back in 5: silence, or one time in five only 10 dB down. One in three seconds at the
+//             pedal's 12 o'clock, close to one a second at the most; below, more than the pedal's knob would give
+//             (one in eight seconds at 20), so that their switch is heard there
 //   snags     the tape sticks for 19 to 29 ms: the pitch falls by two to four tenths and is back, and the head is
 //             5 ms further behind. Often two or three in a row. The pedal has hardly any up to 12 o'clock and one a
 //             second at the most. Here they come from the knob's start, small ones first (a snag at 10 is a quarter
@@ -93,10 +98,10 @@ enum { TAPE_EDGE_NONE = 0, TAPE_EDGE_LOW = 1, TAPE_EDGE_NOTCH = 2, TAPE_EDGE_SHE
 enum { TAPE_SHELF = 41091 };
 
 // The knobs: `model` 0 to TAPE_MODELS - 1, the others 0 to 100. `high` 0 and `low` 100 leave the band to the model.
-// `drops_off`, when not 0, takes the drops and the crinkles out of what `failure` does, `snags_off` the snags and
-// the pops. `wow_most`, while not 0, is wow at 100 whatever `wow` is: the knob held down. An event of wow begins the
-// moment it is, the pitch going down, and the event on its way when it is let go ends as deep as it began.
-struct TapeKnobs { int wow, flutter, saturate, mix, high, low, failure, model, hiss, drops_off, snags_off, wow_most; };
+// `drops_off`, when not 0, takes the drops out of what `failure` does, `snags_off` the crackle, the pops, the
+// crinkles and the snags. `push`, when it goes from 0 to not 0, is a fault of the tape made by hand, whatever `failure` and its
+// switches say (see TAPE_PUSH_RATE); held, more of them follow.
+struct TapeKnobs { int wow, flutter, saturate, mix, high, low, failure, model, hiss, drops_off, snags_off, push; };
 
 // What one side keeps between frames. rumble: 28 bits to full scale, rumble2: 27.
 struct TapeSide {
@@ -158,7 +163,6 @@ struct Tape {
     u32 noise;                    // the random numbers' word, never 0
     int wow, flutter;             // the depths as they are now: wow's way a block at an event's peak, flutter's swing
     u32 wow_rest;                 // blocks until wow's next event
-    u32 wow_kept;                 // wow is at its most: the knob is held down, or was when the event on its way began
     u32 wow_rate, wow_at;         // an event: its step a block (0: none) and where it is, of 2^24
     u32 wow_skew; int wow_down;   // which of the eight shapes, and whether the pitch goes down
     int wow_size, wow_dull;       // how much of the full depth, and how far the highs close with it: 65536ths
@@ -173,6 +177,12 @@ struct Tape {
     u32 drop_left; int drop_goal, drop_gain;     // a drop: blocks left, how far down, and where the loudness is
     u32 snag_left, snag_length, snag_again; int snag_step;   // a snag: blocks left and in all, blocks to the next of a row, the rise a block
     u32 dive_hold; int dive_goal, dive;          // a crinkle: blocks until it opens again, how far the low passes close, where they are
+    // A fault made by hand: the knob was down at the last block; the kind of the last one; blocks until the next
+    // while it is held; the bend's part (0 none, 1 the fall, 2 the rise), where in it (of 2^24), each part's step a
+    // block and the head's way a block at its peak; and the blocks the scratch still lasts.
+    u32 push_on, push_kind, push_again, push_part, push_at, push_fall_rate, push_rise_rate;
+    int push_fall, push_rise;
+    u32 push_scratch;
     TapeSide side[2];
     int line[2][2 * TAPE_LINE];   // what the tape holds, 24 bits to full scale, each frame twice
 };
@@ -217,8 +227,8 @@ enum { TAPE_FLUTTER_STEP = 250570000, TAPE_FLUTTER_NOISE = 47000, TAPE_FLUTTER_J
 // Crinkles: 0, 3, 7, 11, 15, 19, 23, 28, 32, 36 and 40 a second, and how deep they may go, 65536ths.
 static const int TAPE_CRINKLE_CHANCE[TAPE_POINTS] = { 0, 81420, 162840, 271400, 369500, 467600, 565670, 671480, 786800, 879200, 968800 };
 static const int TAPE_CRINKLE_DEEP[TAPE_POINTS] = { 0, 4227, 8454, 14090, 21234, 28377, 38332, 51131, 65536, 65536, 65536 };
-// Drops: 0.01, 0.03, 0.04, 0.07, 0.09, 0.13, 0.19, 0.28, 0.43 and 1.15 a second.
-static const int TAPE_DROP_CHANCE[TAPE_POINTS] = { 0, 321, 643, 1071, 1680, 2289, 3226, 4533, 6793, 10494, 28000 };
+// Drops: 0.07, 0.125, 0.17, 0.21, 0.25, 0.29, 0.33, 0.38, 0.43 and 1.15 a second.
+static const int TAPE_DROP_CHANCE[TAPE_POINTS] = { 0, 1704, 3044, 4139, 5113, 6087, 7061, 8035, 9252, 10494, 28000 };
 // Snags, the first of a row: 0.08, 0.16, 0.24, 0.31, 0.38, 0.44, 0.49, 0.53, 0.57 and 0.6 a second (the pedal's are
 // 0.04 at 90 and 0.6 at 100) ...
 static const int TAPE_SNAG_CHANCE[TAPE_POINTS] = { 0, 1948, 3896, 5844, 7548, 9252, 10713, 11931, 12904, 13878, 14609 };
@@ -226,6 +236,32 @@ static const int TAPE_SNAG_CHANCE[TAPE_POINTS] = { 0, 1948, 3896, 5844, 7548, 92
 static const int TAPE_SNAG_DEEP[TAPE_POINTS] = { 0, 16384, 22938, 29491, 36045, 42598, 49152, 57344, 65536, 65536, 65536 };
 // Pops: 0.02, 0.05, 0.08, 0.2, 0.3, 0.6, 1, 1.9, 3.7 and 15 a second.
 static const int TAPE_POP_CHANCE[TAPE_POINTS] = { 0, 559, 1118, 1863, 4656, 7450, 13944, 24616, 46550, 91305, 365220 };
+// A fault made by hand (the knob pushed). Each is a bend of the pitch, a scratch, or both, and no two are alike:
+//   a bend     the pitch falls and then rises above where it was until the head is back where it stood, so nothing
+//              of it is left afterwards. It cannot rise first: the head reads right behind what is written, and what
+//              is not yet written cannot be read. Three kinds, each a parabola down and one up:
+//                a dip    down by 6 to 14 hundredths in 46 to 139 ms, back up two or four times as slowly: heard
+//                         as a dip
+//                a snag   down by 18 to 32 hundredths in 23 to 35 ms, back up two or four times as slowly: a jerk
+//                a chirp  down by 3 to 6 hundredths in 46 to 139 ms, then up twice or four times as far in half
+//                         or a quarter of the time (12 to 70 ms): heard as the pitch jumping up
+//   a scratch  35 to 127 ms in which the loudness jumps about between nothing and a half, block by block, the
+//              highs close again and again as in a crinkle, and it pops, the first pop 49 dB under full scale
+// Of eight pushes two are dips, two snags, three chirps, one a scratch alone; a scratch goes with three of the
+// bends. The same kind does not come twice in a row.
+// A bend's step a block, of 2^24: falls of 32, 48, 64, 96 blocks (a dip and a chirp), 16, 16, 24, 24 (a snag); the head's way a block at the fall's peak, least and what a draw of 0 to 1023 adds at most.
+enum { TAPE_PUSH_DIP = 0, TAPE_PUSH_SNAG = 1, TAPE_PUSH_CHIRP = 2, TAPE_PUSH_BENDS = 3 };
+static const u32 TAPE_PUSH_RATE[TAPE_PUSH_BENDS][4] = {
+    { 524288u, 349525u, 262144u, 174763u }, { 1048576u, 1048576u, 699051u, 699051u }, { 524288u, 349525u, 262144u, 174763u } };
+static const int TAPE_PUSH_LEAST[TAPE_PUSH_BENDS] = { 251658, 754974, 125829 };
+static const int TAPE_PUSH_MORE[TAPE_PUSH_BENDS] = { 328, 574, 123 };
+// The kinds of eight pushes: the bend (TAPE_PUSH_BENDS for none), and whether it scratches.
+static const unsigned char TAPE_PUSH_BEND[8] = { TAPE_PUSH_DIP, TAPE_PUSH_DIP, TAPE_PUSH_SNAG, TAPE_PUSH_SNAG, TAPE_PUSH_CHIRP, TAPE_PUSH_CHIRP, TAPE_PUSH_CHIRP, TAPE_PUSH_BENDS };
+static const unsigned char TAPE_PUSH_SCRATCH[8] = { 0, 1, 0, 1, 0, 1, 0, 1 };
+// The crackle: a tick's chance a block (3, 6, 10, 15, 22, 32, 45, 65, 90 and 130 a second), and how loud the ticks
+// are, 65536ths of their most: a half at 10.
+static const int TAPE_TICK_CHANCE[TAPE_POINTS] = { 0, 73044, 146088, 243480, 365220, 535656, 779136, 1095660, 1582620, 2191320, 3165240 };
+static const int TAPE_TICK_GAIN[TAPE_POINTS] = { 0, 32768, 36045, 39322, 42598, 45875, 49152, 52429, 56361, 60948, 65536 };
 // The nearest the head reads, one frame behind what was just written, and the furthest: the three frames the curve
 // reads around it stay inside the line. A snag needs this much room to the furthest.
 enum { TAPE_NEAREST = 1 << 16, TAPE_FAR = (TAPE_LINE - 8) << 16, TAPE_SNAG_ROOM = 400 << 16 };
@@ -309,6 +345,7 @@ struct TapeNow {
     int edge, edge_f, edge_d, low1, low2, gain;
     int hiss;                                             // the hiss's gain, 65536ths
     int pop;                                              // a thump, added for the block: 24 bits to full scale
+    int tick; u32 tick_at, tick_frames;                   // the crackle's tick: its size, the frame it begins at, how many it lasts
     int ramp, delay, ramp_step;                           // where the head reads as the block begins, and the line's step
     int level, level_step;                                // the level in 64ths of a 65536th, and its step a frame
     int mix, mix_step;                                    // the mix, the same way
@@ -329,6 +366,7 @@ TAPE_INLINE void tape_run(TapeSide* side, int* line, int* sound, const TapeNow* 
     const int drive = now->drive, width = now->width, share = now->share;
     const int high = now->high, high2 = now->high2, ring_f = now->ring_f, ring_q = now->ring_q, ring = now->ring;
     const int edge = now->edge, edge_f = now->edge_f, edge_d = now->edge_d, low1 = now->low1, low2 = now->low2, gain = now->gain;
+    const int tick = now->tick; const u32 tick_at = now->tick_at, tick_frames = now->tick_frames;
     const int pop = now->pop, ramp_step = now->ramp_step, level_step = now->level_step, mix_step = now->mix_step;
     int ramp = now->ramp, delay = now->delay, level = now->level, mix = now->mix;
     u32 at = now->at;
@@ -352,8 +390,9 @@ TAPE_INLINE void tape_run(TapeSide* side, int* line, int* sound, const TapeNow* 
         int h = m >> 11;                                  // 14 bits to full scale
         int cube = (((h * h) >> 14) * h) >> 14;
         int y = m - cube * 256;                           // x - x^3 / 8
-        // The level and the pop: 24 bits to full scale.
+        // The level, the pop and the crackle's tick: 24 bits to full scale.
         int v = tape_times(y, level >> 6) + pop;
+        if (i - tick_at < tick_frames) v += tick;
         // The hiss: noise of 23 bits, and four low passes of it (at 4.9 kHz, 940, 220 and 27 Hz) added in such
         // shares that the sum is the pedal's hiss, band by band: between white and pink, 1.5 dB less an octave down
         // to 100 Hz, more again below 60.
@@ -438,23 +477,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
     // The knobs' goals, and each value a step toward its goal.
     const TapeModel* model = &TAPE_MODEL[tape_held(knobs->model, 0, TAPE_MODELS - 1)];
     int hot = tape_squared(tape_gain(knobs->saturate));
-    // Wow's knob held down: wow at its most from now on, and until the event on its way when it is let go has
-    // ended. An event begins the moment it goes down, the pitch falling, as deep as it gets at once; one that was
-    // on its way ends there (wow at 0 has such events too, of no depth: waiting for one to end would make the
-    // knob late).
-    bool pushed = false;
-    if (knobs->wow_most) {
-        if (!t->wow_kept) {
-            t->wow_kept = 1;
-            t->wow_rest = 0;
-            t->wow_rate = 0;
-            pushed = true;
-        }
-    } else if (t->wow_kept && !t->wow_rate) {
-        t->wow_kept = 0;
-    }
-    int wow_knob = t->wow_kept ? TAPE_KNOB_MOST : knobs->wow;
-    int wow_goal = tape_along(TAPE_WOW_DEEP, wow_knob);
+    int wow_goal = tape_along(TAPE_WOW_DEEP, knobs->wow);
     int flutter_goal = tape_along(TAPE_FLUTTER_DEEP, knobs->flutter);
     int drive_goal = tape_times(tape_along(TAPE_DRIVE, knobs->saturate), model->heat);
     int makeup_goal = tape_along(TAPE_MAKEUP, knobs->saturate);
@@ -465,7 +488,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
     int hiss_goal = tape_along(TAPE_HISS, knobs->hiss);
     int mix_goal = (int)tape_gain(knobs->mix);
     int mix_was = snap ? mix_goal : t->mix;
-    t->wow = snap || pushed ? wow_goal : tape_toward(t->wow, wow_goal, 5);
+    t->wow = snap ? wow_goal : tape_toward(t->wow, wow_goal, 5);
     t->flutter = snap ? flutter_goal : tape_toward(t->flutter, flutter_goal, 5);
     t->drive = snap ? drive_goal : tape_toward(t->drive, drive_goal, 3);
     t->makeup = snap ? makeup_goal : tape_toward(t->makeup, makeup_goal, 3);
@@ -504,7 +527,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
             t->wow_skew = (r >> 12) & 7u;
             t->wow_size = 62587 + (int)((r >> 15) & 2047u);                  // 0.955 to 0.985 of the full depth
             t->wow_dull = 22938 + (int)((r >> 20) & 255u) * 167;             // 0.35 to 1
-            t->wow_down = pushed ? 1 : (int)((r >> 28) & 1u);
+            t->wow_down = (int)((r >> 28) & 1u);
             // The head needs room: near the line's start the pitch cannot rise, near its end it cannot fall.
             if (t->ramp - TAPE_NEAREST < t->wow * 48) t->wow_down = 1;
             else if (TAPE_FAR - t->ramp < t->wow * 210) t->wow_down = 0;
@@ -513,7 +536,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
         if (t->wow_at >= (1u << 24)) {                                       // over: a rest of 0.4 to 1.9 of the usual
             u32 m = tape_random(t) & 1023u;
             t->wow_rate = 0;
-            t->wow_rest = ((u32)tape_along(TAPE_WOW_GAP, wow_knob) * (410u + m + (m >> 1))) >> 10;
+            t->wow_rest = ((u32)tape_along(TAPE_WOW_GAP, knobs->wow) * (410u + m + (m >> 1))) >> 10;
         } else {
             // x, the way to the peak as a part of the rise or of the fall; the shape is (1 - x^2)(1 - x^2 / 4)
             // down and (1 - x^2)(1 + x^2 / 4) up: the pedal's dips are a little slimmer than its rises.
@@ -552,6 +575,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
         u32 q = tape_random(t);
         u32 octave = q & 3u;
         if (octave == 3u) octave = 1u;
+        if (octave == 2u && knobs->failure < 50) octave = 0u;                // a tape that fails a little: 100 ms at most
         t->drop_left = (17u + ((((q >> 2) & 63u) * 17u) >> 6)) << octave;     // 25 to 200 ms
         t->drop_goal = (q >> 28) < 3u ? 13107 + (int)((q >> 8) & 8191u) : 0; // three in sixteen: 10 to 14 dB down only
     }
@@ -575,7 +599,7 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
         }
     }
     if (t->dive_hold && --t->dive_hold == 0) t->dive_goal = TAPE_UNITY;
-    if (!knobs->drops_off && (int)(tape_random(t) >> 8) < tape_along(TAPE_CRINKLE_CHANCE, knobs->failure)) {
+    if (!knobs->snags_off && (int)(tape_random(t) >> 8) < tape_along(TAPE_CRINKLE_CHANCE, knobs->failure)) {
         u32 q = tape_random(t);
         // The low passes' step falls to 0.34 to 0.6 of what it was, and three times in eight to 0.02 to 0.34: only
         // these reach down to 1 kHz (less far at a low `failure`).
@@ -591,6 +615,87 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
         pop = 4000 + (int)(q & 4095u);                                       // 66 to 60 dB under full scale,
         if ((q >> 28) == 0u) pop *= 6;                                       // one in sixteen 16 dB more
         if (q & 0x10000u) pop = -pop;
+    }
+    // The crackle: at most one tick a block, one to four frames long (one in eight four frames longer), its size
+    // the product of two draws, so that most are small and a few stand out: 52 to 31 dB under full scale at the most.
+    int tick = 0;
+    u32 tick_at = 0, tick_frames = 0;
+    if (!knobs->snags_off && (int)(tape_random(t) >> 8) < tape_along(TAPE_TICK_CHANCE, knobs->failure)) {
+        u32 q = tape_random(t);
+        tick = tape_times(20000 + (int)(((q & 1023u) * ((q >> 10) & 1023u)) >> 10) * 220, tape_along(TAPE_TICK_GAIN, knobs->failure));
+        if (q & 0x80000000u) tick = -tick;
+        tick_frames = 1u + ((q >> 20) & 3u) + (((q >> 22) & 7u) == 0u ? 4u : 0u);
+        tick_at = (q >> 25) & 63u;
+    }
+
+    // A fault made by hand: one when the knob goes down, and while it is held another 0.15 to 0.5 s after each.
+    {
+        bool begins = false;
+        if (!knobs->push) {
+            t->push_on = 0;
+        } else if (!t->push_on) {
+            t->push_on = 1;
+            begins = true;
+        } else if (!t->push_part && !t->push_scratch) {
+            if (t->push_again) --t->push_again;
+            else begins = true;
+        }
+        if (begins) {
+            u32 q = tape_random(t), kind = q & 7u;
+            if (kind == t->push_kind) kind = (kind + 3u) & 7u;
+            t->push_kind = kind;
+            t->push_again = 100u + ((q >> 3) & 255u);
+            u32 bend = TAPE_PUSH_BEND[kind];
+            t->push_part = 0;
+            if (bend < (u32)TAPE_PUSH_BENDS) {
+                u32 times = 1u + ((q >> 11) & 1u);                               // the rise: two or four times ...
+                t->push_part = 1;
+                t->push_at = 0;
+                t->push_fall_rate = TAPE_PUSH_RATE[bend][(q >> 12) & 3u];
+                t->push_fall = TAPE_PUSH_LEAST[bend] + (int)((q >> 14) & 1023u) * TAPE_PUSH_MORE[bend];
+                if (bend == (u32)TAPE_PUSH_CHIRP) {                              // ... as quick and as far,
+                    t->push_rise_rate = t->push_fall_rate << times;
+                    t->push_rise = t->push_fall << times;
+                } else {                                                         // or as slow and as little
+                    t->push_rise_rate = t->push_fall_rate >> times;
+                    t->push_rise = t->push_fall >> times;
+                }
+            }
+            if (TAPE_PUSH_SCRATCH[kind]) {
+                t->push_scratch = 24u + ((q >> 24) & 63u);
+                t->drop_left = t->push_scratch;                                  // the loudness is the scratch's for as long
+                t->drop_goal = 0;
+                pop = (q & 0x80000000u) ? -30000 : 30000;
+            }
+        }
+        if (t->push_part) {                                                      // the bend: 1 - (2x - 1)^2, down and then up
+            u32 from_middle = t->push_at >> 7;                                   // of 2^17
+            from_middle = from_middle < 65536u ? 65536u - from_middle : from_middle - 65536u;
+            if (from_middle > 65535u) from_middle = 65535u;
+            int shape = 65536 - (int)((from_middle * from_middle) >> 16);
+            if (t->push_part == 1u) {
+                way += tape_times(t->push_fall, shape);
+                t->push_at += t->push_fall_rate;
+            } else {
+                way -= tape_times(t->push_rise, shape);
+                t->push_at += t->push_rise_rate;
+            }
+            if (t->push_at >= (1u << 24)) {
+                t->push_at = 0;
+                t->push_part = t->push_part == 1u ? 2u : 0u;
+            }
+        }
+        if (t->push_scratch) {
+            --t->push_scratch;
+            u32 q = tape_random(t);
+            if (t->drop_left && (q & 1u)) t->drop_goal = (int)((q >> 1) & 32767u);       // nothing to a half
+            if (((q >> 16) & 3u) == 0u) {                                                // a crinkle, one block in four
+                t->dive_goal = TAPE_UNITY - 21891 - (int)((q >> 18) & 32767u);           // the low passes' step to 0.17 to 0.67
+                t->dive_hold = 1u + ((q >> 12) & 3u);
+                if (t->dive > t->dive_goal) t->dive = t->dive_goal;
+            }
+            if (pop == 0 && ((q >> 8) & 7u) == 0u) pop = (q & 0x40000000u) ? -6000 : 6000;   // and a pop, one in eight
+        }
     }
 
     // The level: what the drive added taken off, and the drop.
@@ -629,6 +734,9 @@ static inline void tape_block(Tape* t, int* left, int* right, u32 frames, const 
     now.gain = t->gain;
     now.hiss = t->hiss;
     now.pop = pop;
+    now.tick = tick;
+    now.tick_at = tick_at;
+    now.tick_frames = tick_frames;
     now.ramp = t->ramp;
     now.delay = t->delay;
     now.ramp_step = (goal - t->ramp) / 64;                // toward 0: the line never goes past its goal

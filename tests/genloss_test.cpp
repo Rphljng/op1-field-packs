@@ -363,7 +363,7 @@ int main() {
         check(none == 0.0, "failure 0: no piece of the sound is down by 6 dB", none);
         check(much > 0.05 && much < 0.5, "failure 100: 5 to 50 hundredths of the pieces are", much);
         // Failure is the same in every machine: the tape itself, read block by block, does the same on two of them.
-        // And its two switches: no drop with the drops off, no snag with the snags off, the rest as it was.
+        // And its two switches: no drop with the drops off; no snag, no crinkle and no crackle with the snags off.
         {
             struct Seen { unsigned drops, snags, crinkles; };
             auto seen = [&](int model, int drops_off, int snags_off) {
@@ -387,10 +387,10 @@ int main() {
             Seen plain = seen(OFF, 0, 0), toy = seen(TOY, 0, 0), no_drops = seen(OFF, 1, 0), no_snags = seen(OFF, 0, 1), neither = seen(OFF, 1, 1);
             check(plain.drops == toy.drops && plain.snags == toy.snags && plain.crinkles == toy.crinkles && plain.drops > 30,
                   "failure 100: a plain tape and toy fail alike, drop for drop", plain.drops);
-            check(no_drops.drops == 0 && no_drops.crinkles == 0 && no_drops.snags > 30, "drops off: no drop and no crinkle, snags still", no_drops.snags);
-            check(no_snags.snags == 0 && no_snags.drops > 30 && no_snags.crinkles > 600, "snags off: no snag, drops and crinkles still", no_snags.drops);
+            check(no_drops.drops == 0 && no_drops.crinkles > 600 && no_drops.snags > 30, "drops off: no drop, crinkles and snags still", no_drops.crinkles);
+            check(no_snags.snags == 0 && no_snags.crinkles == 0 && no_snags.drops > 30, "snags off: no snag and no crinkle, drops still", no_snags.drops);
             check(neither.drops == 0 && neither.snags == 0 && neither.crinkles == 0, "both off: no drop, no snag, no crinkle", neither.crinkles);
-            // The pops go with the snags' switch, and with both off failure does nothing at all.
+            // The crackle and the pops go with the snags' switch, and with both off failure does nothing at all.
             std::vector<int> nothing(10 * 44100, 0);
             auto loudest = [&](int drops_off, int snags_off) {
                 Run r = run(nothing, knobs(0, 0, 0, 100, 0, 100, 100, OFF, 0, drops_off, snags_off));
@@ -398,8 +398,8 @@ int main() {
                 for (int x : r.left) most = std::abs(x) > most ? std::abs(x) : most;
                 return most;
             };
-            check(loudest(1, 0) > 0, "drops off: it still pops with no sound going in", loudest(1, 0));
-            check(loudest(0, 1) == 0, "snags off: no pop", loudest(0, 1));
+            check(loudest(1, 0) > 0, "drops off: it still crackles with no sound going in", loudest(1, 0));
+            check(loudest(0, 1) == 0, "snags off: nothing with no sound going in", loudest(0, 1));
             Run failing = run(in, knobs(0, 0, 40, 100, 0, 100, 100, TOY, 0, 1, 1)), whole = run(in, knobs(0, 0, 40, 100, 0, 100, 0, TOY));
             check(failing.left == whole.left && failing.right == whole.right, "both off: failure 100 is the sound of failure 0, frame for frame", 0);
         }
@@ -457,48 +457,71 @@ int main() {
             check(half.a_second > few.a_second && half.a_second < most.a_second && half.deepest > few.deepest && half.deepest < most.deepest,
                   "failure 50: between 20 and 100 in how many and how deep", half.a_second);
         }
-        // Wow's knob held down: wow at its most while it is, whatever the knob says. Read off the tape itself.
+        // The knob pushed down: a fault of the tape made by hand, on a tape that is otherwise still. Read off the
+        // tape itself.
         {
-            // `held` blocks held from a second in, on a tape with wow at 0; what the head did before, in the half
-            // second from the press, and from two seconds after it was let go.
-            struct Held { double before, at_once, deepest, after; unsigned events; };
-            auto hold = [&](unsigned held, unsigned press) {
+            // The knob down for `held` blocks from block `press` on. What the head and the loudness did: before;
+            // in the first 0.2 s; in all; and from a second after it came up.
+            struct Pushed { double before, soon, fell, rose, quietest, after, left; unsigned faults; };
+            auto push = [&](unsigned held, unsigned press) {
                 Tape* tape = (Tape*)std::calloc(1, sizeof(Tape));
                 TapeKnobs k = knobs(0, 0, 0, 100, 0, 100, 0, OFF);
                 std::vector<int> quiet(64, 0), other(64, 0);
-                Held seen = { 0.0, 0.0, 0.0, 0.0, 0u };
-                int was = 0;
-                bool in_event = false;
-                for (unsigned b = 0; b < press + held + 4u * 689u; ++b) {
-                    k.wow_most = b >= press && b < press + held;
+                Pushed seen = { 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0u };
+                int was = 0, stood = 0;
+                bool busy = false;
+                for (unsigned b = 0; b < press + held + 3u * 689u; ++b) {
+                    k.push = b >= press && b < press + held;
+                    if (b == press) stood = tape->ramp;
                     tape_block(tape, &quiet[0], &other[0], 64, &k);
                     double fall = (tape->ramp - was) / 65536.0 / 64.0;       // the pitch down, as a part of itself
-                    if (b > 8u && b < press) seen.before = std::fmax(seen.before, std::fabs(fall));
-                    if (b >= press && b < press + 35u) seen.at_once = std::fmax(seen.at_once, fall);
-                    if (b >= press && b < press + held + 689u) seen.deepest = std::fmax(seen.deepest, fall);
-                    if (b >= press + held + 2u * 689u) seen.after = std::fmax(seen.after, fall);
-                    if (tape->wow_rate && !in_event && tape->wow_kept) ++seen.events;   // those at wow's most: wow at 0 has its own, of no depth
-                    in_event = tape->wow_rate != 0;
+                    double loud = tape->drop_gain / 65536.0;
+                    if (b > 8u && b < press) seen.before = std::fmax(seen.before, std::fmax(std::fabs(fall), 1.0 - loud));
+                    if (b >= press && b < press + 138u) seen.soon = std::fmax(seen.soon, std::fmax(std::fabs(fall), 1.0 - loud));
+                    if (b >= press) {
+                        seen.fell = std::fmax(seen.fell, fall);
+                        seen.rose = std::fmax(seen.rose, -fall);
+                        seen.quietest = std::fmin(seen.quietest, loud);
+                    }
+                    if (b >= press + held + 689u) seen.after = std::fmax(seen.after, std::fmax(std::fabs(fall), 1.0 - loud));
+                    bool now_ = tape->push_part || tape->push_scratch;
+                    if (now_ && !busy) ++seen.faults;
+                    busy = now_;
                     was = tape->ramp;
                 }
+                seen.left = (tape->ramp - stood) / 65536.0;                  // frames the head is further behind than it stood
                 std::free(tape);
                 return seen;
             };
-            Held tap = hold(3, 689u), long_ = hold(2u * 689u, 689u);
-            check(tap.before == 0.0, "wow 0: the head stands still", tap.before);
-            check(tap.at_once > 0.005, "the knob held down: the pitch is falling within a twentieth of a second", tap.at_once);
-            check(tap.events == 1u && tap.deepest > 0.07 && tap.deepest < 0.11, "a tap of 4 ms: one event, whole, the pitch down by 7 to 11 hundredths", tap.deepest);
-            check(tap.after <= 0.0, "and two seconds on the pitch falls no more", tap.after);
-            check(long_.events >= 3u && long_.deepest > 0.07, "held for two seconds: three events or more", long_.events);
-            check(long_.after <= 0.0, "and let go, two seconds on the pitch falls no more", long_.after);
-            // Whenever it goes down: wow at 0 has events of no depth on their way, and none of them makes it late.
-            double slowest = 1.0, shallowest = 1.0;
-            for (unsigned press = 689u; press < 3u * 689u; press += 37u) {
-                Held seen = hold(3, press);
-                slowest = std::fmin(slowest, seen.at_once);
-                shallowest = std::fmin(shallowest, seen.deepest);
+            Pushed one = push(3, 689u);
+            check(one.before == 0.0, "not pushed: the head stands still and the sound is whole", one.before);
+            // 160 taps, each on a tape that has run a little longer, so each draws another fault.
+            unsigned late = 0, lasting = 0, not_one = 0, dips = 0, jumps = 0, gaps = 0, both = 0;
+            double deepest = 0.0, highest = 0.0, furthest = 0.0;
+            for (unsigned i = 0; i < 160u; ++i) {
+                Pushed seen = push(3, 689u + i * 29u);
+                bool bent = seen.fell > 0.02, gap = seen.quietest < 0.6;
+                if (seen.soon < 0.02) ++late;
+                if (seen.after > 0.001) ++lasting;
+                if (seen.faults != 1u) ++not_one;
+                if (bent && seen.fell > seen.rose) ++dips;
+                if (bent && seen.rose > seen.fell) ++jumps;
+                if (gap) ++gaps;
+                if (gap && bent) ++both;
+                deepest = std::fmax(deepest, seen.fell);
+                highest = std::fmax(highest, seen.rose);
+                furthest = std::fmax(furthest, std::fabs(seen.left));
             }
-            check(slowest > 0.005 && shallowest > 0.07, "a tap at any of 38 moments: falling within a twentieth of a second, to 7 hundredths or more", slowest);
+            check(late == 0, "a tap at any of 160 moments: the pitch or the loudness has moved within a fifth of a second", late);
+            check(not_one == 0, "a tap is one fault", not_one);
+            check(lasting == 0 && furthest < 40.0, "a second after a tap nothing moves, and the head is back within a millisecond of where it stood", furthest);
+            check(dips > 40 && dips < 110, "of 160 taps, 40 to 110 bend the pitch down more than up", dips);
+            check(jumps > 30 && jumps < 90, "30 to 90 bend it up more than down", jumps);
+            check(gaps > 50 && gaps < 110 && both > 30 && gaps - both > 5, "50 to 110 scratch, most of them with a bend, some alone", gaps);
+            check(deepest > 0.25 && deepest < 0.36 && highest > 0.15 && highest < 0.27, "the deepest fall is 25 to 36 hundredths, the highest rise 15 to 27", highest);
+            Pushed long_ = push(3u * 689u, 689u);
+            check(long_.faults >= 4u && long_.faults <= 16u, "held for three seconds: 4 to 16 faults", long_.faults);
+            check(long_.after <= 0.001, "and let go, a second on nothing moves", long_.after);
         }
         // Crinkles at the pedal's 12 o'clock (90): pieces of 2 ms; 5.5 kHz gives way far more often than 1 kHz.
         auto crinkled = [&](double hz, double under) {
@@ -518,7 +541,40 @@ int main() {
         Run pops = run(silence, knobs(0, 0, 0, 100, 0, 100, 100, OFF));
         int most = 0;
         for (int x : pops.left) most = std::abs(x) > most ? std::abs(x) : most;
-        check(db(most / FULL) > -70.0 && db(most / FULL) < -40.0, "failure 100: it pops with no sound going in, 70 to 40 dB under full scale", db(most / FULL));
+        check(db(most / FULL) > -50.0 && db(most / FULL) < -25.0, "failure 100: it crackles and pops with no sound going in, 50 to 25 dB under full scale at its loudest", db(most / FULL));
+        // The crackle, as hiss is: heard with nothing going in, more of it and louder with more failure, in the
+        // machine's colour. How many ticks a second: the pieces of 1.5 ms louder than 70 dB under full scale,
+        // counted where one begins.
+        {
+            struct Crackle { double a_second, loud, most; };
+            auto crackle = [&](int failure, int model, int hiss) {
+                Run out = run(silence, knobs(0, 0, 0, 100, 0, 100, failure, model, hiss, 1, 0));   // the drops off
+                Crackle seen = { 0.0, db(rms(out.left, 44100, out.left.size() - 44100)), 0.0 };
+                int most = 0;
+                bool on = false;
+                for (size_t at = 44100; at + 64 <= out.left.size(); at += 64) {
+                    int peak = 0;
+                    for (size_t i = at; i < at + 64; ++i) peak = std::abs(out.left[i]) > peak ? std::abs(out.left[i]) : peak;
+                    bool now_ = db(peak / FULL) > -70.0;
+                    if (now_ && !on) seen.a_second += 1.0 / 19.0;
+                    on = now_;
+                    most = peak > most ? peak : most;
+                }
+                seen.most = db(most / FULL);
+                return seen;
+            };
+            Crackle none = crackle(0, OFF, 0), ten = crackle(10, OFF, 0), twenty = crackle(20, OFF, 0), fifty = crackle(50, OFF, 0), all = crackle(100, OFF, 0);
+            check(none.most < -200.0, "failure 0: nothing with no sound going in", none.most);
+            check(ten.a_second > 1.0 && ten.a_second < 6.0, "failure 10: 1 to 6 ticks a second with no sound going in", ten.a_second);
+            check(twenty.a_second > 3.0 && twenty.a_second < 12.0 && twenty.most > -55.0 && twenty.most < -30.0,
+                  "failure 20: 3 to 12 ticks a second, the loudest 55 to 30 dB under full scale", twenty.a_second);
+            check(fifty.a_second > twenty.a_second * 2.0 && all.a_second > fifty.a_second * 2.0, "more at 50, more again at 100", all.a_second);
+            check(all.loud > twenty.loud + 8.0, "failure 100: 8 dB and more louder than at 20, on the average", all.loud - twenty.loud);
+            Crackle hiss = crackle(0, OFF, 28), dark = crackle(20, VHS_3, 0);
+            std::printf("        the crackle on the average, dB under full scale: %.1f at 10, %.1f at 20, %.1f at 50, %.1f at 100; hiss 28 alone: %.1f\n",
+                        ten.loud, twenty.loud, fifty.loud, all.loud, hiss.loud);
+            check(dark.most < twenty.most - 6.0, "on vhs 3 the ticks are duller: their loudest 6 dB and more under the plain tape's", dark.most - twenty.most);
+        }
         Run both = run(in, knobs(40, 40, 0, 100, 0, 100, 100, TOY));
         check(both.left == both.right, "the two sides fail together: one tape", 0);
     }

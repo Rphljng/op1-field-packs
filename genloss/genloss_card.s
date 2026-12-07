@@ -24,7 +24,7 @@ op1f_card_genloss_level:
 .global op1f_card_genloss
 .type op1f_card_genloss, STT_OBJECT
 op1f_card_genloss:
-    .long 0x44524143, 64, 10, 10
+    .long 0x44524143, 64, 10, 12
     .ascii "genloss"
     .fill 9, 1, 0
     .long genloss_frame
@@ -53,7 +53,7 @@ op1f_card_genloss_ask_0:
     .ascii "phone"
     .fill 11, 1, 0
     .long 84000
-    .long 67880
+    .long 67916
     .long 4
     .long genloss_process
     .long 0

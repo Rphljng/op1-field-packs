@@ -531,8 +531,9 @@ static void page_paint(void* canvas, const PageLook* look) {
     page_now.flutter = look->value[1] < 0 ? 0 : look->value[1];
     page_now.saturate = look->value[2] < 0 ? 0 : look->value[2];
     page_now.mix = look->value[3] < 0 ? 0 : look->value[3];
-    page_now.drops = look->fails == 0 || look->fails == 1 ? failure : 0;
-    page_now.snags = look->fails == 0 || look->fails == 2 ? failure : 0;
+    // What crumbles the picture (the tape that crinkles, the snow) and what sets the crosses is all the snags' switch's
+    // now, as the crinkles and the crackle are; the drops' switch has the drops alone, which darken the picture.
+    page_now.drops = page_now.snags = look->fails == 0 || look->fails == 2 ? failure : 0;
     page_now.hiss = look->more[3];
     page_now.still = off;
     page_now.wobble = (page_sine(page_now.clock * 46u) * page_now.wow * 13 + (1 << 21)) >> 22;

@@ -27,11 +27,11 @@ The unit's own key switches it on and off, as any effect. Off, the page reads OF
 
 Each goes from 0 to 100, and the unit's LFOs and its random key move them as they move any effect's knobs. The page shows each value in its corner, under its name in the knob's colour.
 
-## One dip of the pitch
+## A fault by hand
 
-hold `blue`
+press `blue`
 
-Press the blue knob down: the pitch dips at once, and wow is at 100 for as long as you hold it, whatever the knob says. Let go and the dip on its way ends; wow is the knob's again. A short press is one dip on a tape that is otherwise still.
+Press the blue knob down: the tape fails once, and differently each time. The pitch dips, or jerks, or jumps up; the sound scratches and falls away for a moment; or both. Hold it down and more follow. It works with fail at 0 too: one fault, when you want it, on a tape that is otherwise still.
 
 ## With shift held
 
@@ -72,11 +72,13 @@ A tap on the grey knob chooses which of failure's kinds play, and round again. W
 | The page reads | What plays |
 | --- | --- |
 | the name alone | all of it |
-| NO SNAG | drops and crinkles: the sound falls away for a moment, the highs dip |
-| NO DROP | snags and pops: the tape sticks and the pitch jerks |
+| NO SNAG | the drops alone: the sound falls away for a moment of silence |
+| NO DROP | all that crackles and crumbles: ticks and pops, the highs dipping, the pitch jerking |
 | NO FAIL | nothing: fail does nothing |
 
-> Up to about 30, fail is a tape with small faults. Beyond that it is a broken one. Snags are few and small at first and grow with fail.
+The crackle is there with no sound going in, as hiss is: a tick now and then at 10, a steady crackling at 100.
+
+> Up to about 30, fail is a tape with small faults. Beyond that it is a broken one.
 
 ## The picture
 
