@@ -1,0 +1,83 @@
+{
+  "about": "A worn tape machine taken apart, as an effect in the unit's own lists of effects, for a sound (shift and T3) and for the master (the mixer's list). Wow, flutter, saturate and mix on the four knobs; with shift held on its page, a high pass, a low pass, failure and hiss; on the page, the four values in its corners and a picture of the machine in the middle, drawn by the pack itself; the red knob clicked, the next of eight machines; the third knob clicked, failure with or without its drops and snags. Its parts follow what the manual of Chase Bliss's Generation Loss MKII says that pedal's parts do; it is not that pedal and holds nothing of it. It stands on the unit's phone: a sound saved with it keeps phone's name and four knobs, switched off, and plays dry on a unit without the pack. The six values of its own are kept with the sound. It changes no place of the firmware and needs the base.",
+  "name": "genloss",
+  "version": 9,
+  "interface": 1,
+  "build": "genloss",
+  "sources": [
+    "genloss/genloss.cpp",
+    "genloss/genloss_card.s"
+  ],
+  "works_with": [],
+  "serves": [],
+  "exports": [],
+  "pictures": [],
+  "card": {
+    "level": 10,
+    "frame": "genloss_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "genloss_input",
+    "asks": [
+      {
+        "kind": "effect",
+        "name": "genloss",
+        "rides": "phone",
+        "wagons": true,
+        "mono": false,
+        "tails": true,
+        "cycles": 84000,
+        "state_bytes": 67876,
+        "state_align": 4,
+        "process": "genloss_process",
+        "reset": null,
+        "shown": "genloss_shown",
+        "params": [
+          {
+            "name": "wow",
+            "low": 0,
+            "high": 100,
+            "start": 25
+          },
+          {
+            "name": "flutter",
+            "low": 0,
+            "high": 100,
+            "start": 20
+          },
+          {
+            "name": "saturate",
+            "low": 0,
+            "high": 100,
+            "start": 35
+          },
+          {
+            "name": "mix",
+            "low": 0,
+            "high": 100,
+            "start": 100
+          }
+        ]
+      },
+      {
+        "kind": "keeps",
+        "name": "genloss",
+        "changed": "genloss_changed",
+        "keys": [
+          {
+            "name": "genloss_more",
+            "files": [
+              "synth",
+              "drum",
+              "master"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "marks": [],
+  "named": true,
+  "sum": true,
+  "path": null
+}

@@ -1,0 +1,8 @@
+out/
+*.ldr
+*.bin
+__pycache__/
+.DS_Store
+listen/
+nofactory/
+tests/nofactory_test.cpp
