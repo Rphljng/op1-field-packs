@@ -1,0 +1,16 @@
+{
+ "changes": [
+  {
+   "version": 26,
+   "date": "2026-12-09",
+   "items": [
+    "First version on the install page: a small looper that always listens, in the list of sequencers.",
+    "The red knob makes a loop of what was heard last; held down, it adds what is played to the loop.",
+    "Four ways of playing on a tap of the grey knob: TAPE, STRETCH, BURST and MASK.",
+    "Shift and blue is dirt; shift and ochre is a smear that washes the loop out.",
+    "A tap of the ochre knob sets the loop in time with the unit's tempo: lengths and steps as parts of a bar.",
+    "In time the tape's corner says how long a time through lasts: a bar at half the speed is 2/1."
+   ]
+  }
+ ]
+}

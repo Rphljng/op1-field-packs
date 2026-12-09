@@ -1,0 +1,64 @@
+{
+  "about": "A small looper that always listens, as a sequencer in the unit's own list of sequencers. Chosen and switched on with the sequencer's key, it hears the instrument the unit is on (the synth or the drum, behind its own effect) and holds what it heard last; its loop plays into that instrument's sound, so the tape records it as it records the instrument. It hears neither the other instrument nor the tape. The red knob pressed plays that as a loop; pressed again it listens again; held down while the loop plays, what is played is added to the loop. The blue knob sets the mix between the sound and the loop as a pedal's does (0 the sound alone, 100 the loop alone, 50 a half of each, for as long as it is switched on), the second the clock (eleven steps: a loop of 1 second, clear, down to 32 seconds, dull and rough). The third knob clicked goes on to the next of four ways of playing. TAPE: the third knob shortens the loop (by the square of its number: a quarter of the loop at 50), the red sets its speed and way (back and on, at a half to four times), and the third knob with shift held moves the part that plays through the whole loop (as a tape only). STRETCH: the loop is heard as grains that overlap; the third knob sets their size (short ones up to a quarter of the loop each), the red how fast the loop is gone through without its pitch changing: at its own speed, slower and slower down to standing on one grain, and past that with the grains in backward order, each still played forward. BURST: the sounds found in the loop (wherever it gets louder; notes in quick succession count as one), up to eight, are the steps of a pattern that goes round, one sound after the other, a single sound again and again; the third knob sets the pattern's speed without changing the pitch (a quarter of its own speed to four times it; at 1 a step is an eighth of the loop's time), the red the sense: at 0 the pattern stays as it is, further up what is played over it stirs it once loud enough, and steps then play any of the loop's sounds, an octave down, a fifth up, an octave up or as it is; while the red knob is held to add to the loop, nothing stirs it. MASK: the loop plays as the tape does, and what is played over it breaks it once loud enough (the red knob sets the sense, 0 never), for as long and a moment after, and never louder than it was. The third knob sets the variance, shown as a gauge: in the middle nothing breaks; to the right the loop is bent roughly (each wave of it driven flat with a gap where it crossed, fizzing, ducked), to the left crushed (frames held on a coarse grid, ducked); the further from the middle, the more of the loop is taken, by the square of the way: half way only what is within 2.5 dB of the loop's loudest, at the end all of it. With shift held, two more for every way: the blue knob sets dirt (all of the loop bent as the mask bends it, all the time), the second a smear (the loop smeared out into one wide sound behind itself, longer the further; at 100 the loop itself is no longer heard, only what it leaves). Its tape way follows what the manual of Chase Bliss's MOOD MKII says that pedal's small looper does in its tape mode, and the stretched way what that manual names its stretch mode's two knobs; how the stretch is made is this pack's own; the bursts are after what the manual of Chase Bliss's Bad Mood says of its burst mode and what this pack's owner hears that pedal do, made in this pack's own way; the masked way is this pack's own, after what its owner wants of the Bad Mood's mask mode and the MOOD's envelope mode together, and the dirt and the smear are this pack's own too. It is neither pedal and holds nothing of them: the MOOD's third mode, its second side and its slip are not in it. A click of the second knob sets it in time with the unit's tempo, and free again: in time, the loop as played is a part of a bar or a number of bars (a 32nd to 8 bars, with thirds and their halves between; of those that fit into what was heard, lying at its end), kept to a part of a slot so that it stays on the beat; a burst's step is a note (a half of a bar to a 32nd), and stretched a grain begins every such note. Where the loop begins is where the red knob was pressed: the base says the tempo, not where the beat is. Where its part of the sound takes too long, it first lets go of the dirt and the smear, then plays the plain loop again, and says so on the page. It changes no place of the firmware and needs the base.",
+  "name": "moody",
+  "version": 26,
+  "interface": 1,
+  "build": "moody",
+  "sources": [
+    "moody/moody.cpp",
+    "moody/moody_card.s"
+  ],
+  "works_with": [],
+  "serves": [],
+  "exports": [],
+  "pictures": [],
+  "card": {
+    "level": 6,
+    "frame": "moody_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "moody_input",
+    "asks": [
+      {
+        "kind": "memory",
+        "name": "moody",
+        "bytes": 557056,
+        "align": 32
+      },
+      {
+        "kind": "stage",
+        "name": "moody",
+        "point": "master_in",
+        "cycles": 70000,
+        "listens": false,
+        "memory": "moody",
+        "process": "moody_process"
+      },
+      {
+        "kind": "sequencer",
+        "name": "moody",
+        "synth_only": false,
+        "all_midi": true,
+        "shown": "moody_shown",
+        "tick": "moody_tick",
+        "key": null,
+        "run": "moody_run",
+        "octave": null,
+        "playing": null
+      },
+      {
+        "kind": "stage",
+        "name": "moody_in",
+        "point": "instrument",
+        "cycles": 5000,
+        "listens": false,
+        "memory": null,
+        "process": "moody_feed"
+      }
+    ]
+  },
+  "marks": [],
+  "named": true,
+  "sum": true,
+  "path": null
+}
