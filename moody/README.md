@@ -2,10 +2,13 @@
 
 A pack for [open-field](https://github.com/LaP0573/open-field) on the OP-1 Field, OS 1.7.3.
 
-It adds one sequencer, `moody`, that is no sequencer: a small looper that always listens. It hears the instrument
-the unit is on and plays its loop back into that instrument's sound, as a tape, stretched, in bursts or masked,
-with dirt and a smear for every way, free or in time with the unit's tempo. How to play it is in
-[manual.md](manual.md), which the install page shows too.
+A microlooper that recalls what you just played, for dreamy atmospheric textures or glitchy rhythmical background
+loops. Four modes: Tape, Stretch, Burst and Mask. Two effects: Dirt and Smear. Optional tempo sync. Made after the
+Chase Bliss MOOD MKII and Bad Mood pedals.
+
+It adds one sequencer, `moody`, that is no sequencer: it hears the instrument the unit is on all the time and
+plays its loop back into that instrument's sound. How to play it is in [manual.md](manual.md), which the install
+page shows too.
 
 It is made after the small looper of the Chase Bliss MOOD MKII: its tape and its stretch after what that pedal's
 manual says and what this pack's owner hears the pedal do, its bursts after the manual of the Bad Mood, its mask

@@ -1,8 +1,8 @@
 # moody
 
-A small looper that always listens. It lives in the list of sequencers, hears the instrument you play and plays its loop back into it: as a tape, stretched, in bursts or masked. Every way can be made dirty and smeared out, and the loop can run in time with the unit's tempo.
+A microlooper that recalls what you just played, for dreamy atmospheric textures or glitchy rhythmical background loops. Four modes: Tape, Stretch, Burst and Mask. Two effects: Dirt and Smear. Optional tempo sync. It lives in the list of sequencers, hears the instrument you play and plays its loop back into it.
 
-It is made after the small looper of the Chase Bliss MOOD MKII pedal, with two ways after the Bad Mood. It is neither pedal, holds nothing of them, and has nothing to do with Chase Bliss Audio.
+Made after the Chase Bliss MOOD MKII and Bad Mood pedals. It is neither pedal, holds nothing of them, and has nothing to do with Chase Bliss Audio.
 
 ![The page of moody as a tape: mix 50, clock 32K, length 100, the two discs half over each other](manual/tape.png)
 

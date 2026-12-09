@@ -5,7 +5,7 @@ Packs for [open-field](https://github.com/LaP0573/open-field), the firmware exte
 | Pack | What it is |
 | --- | --- |
 | [genloss](genloss/README.md) | A worn tape machine as an effect: wow, flutter, saturation, hiss, failure and eight machines, made after the Chase Bliss Generation Loss MKII. Not affiliated with Chase Bliss Audio. |
-| [moody](moody/README.md) | A small looper that always listens, among the sequencers: tape, stretch, burst and mask, dirt, smear and tempo sync, made after the small looper of the Chase Bliss MOOD MKII. Not affiliated with Chase Bliss Audio. |
+| [moody](moody/README.md) | A microlooper that recalls what you just played, for dreamy atmospheric textures or glitchy rhythmical background loops. Four modes: Tape, Stretch, Burst and Mask. Two effects: Dirt and Smear. Optional tempo sync. Made after the Chase Bliss MOOD MKII and Bad Mood. Not affiliated with Chase Bliss Audio. |
 
 `genloss.pack` and `moody.pack` are the built files the install page offers. The manuals are [genloss/manual.md](genloss/manual.md) and [moody/manual.md](moody/manual.md).
 

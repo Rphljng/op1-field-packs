@@ -4,7 +4,7 @@
    "version": 26,
    "date": "2026-12-09",
    "items": [
-    "First version on the install page: a small looper that always listens, in the list of sequencers.",
+    "First version on the install page: a microlooper that recalls what you just played, in the list of sequencers.",
     "The red knob makes a loop of what was heard last; held down, it adds what is played to the loop.",
     "Four ways of playing on a tap of the grey knob: TAPE, STRETCH, BURST and MASK.",
     "Shift and blue is dirt; shift and ochre is a smear that washes the loop out.",
