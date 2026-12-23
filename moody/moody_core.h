@@ -229,6 +229,16 @@ struct MoodyKnobs { int on, clock, length, speed, mix; u32 presses, down; int wa
                    int depth, dirt, smear;
                    u32 period; int division, step_note, grain_note; };
 
+enum { MOODY_OVERS = 8 };
+static_assert(2 * MOODY_SMEAR_SLOTS + 8 * MOODY_FRAMES <= MOODY_SMEAR_BYTES, "the work behind the smear's delays");
+// How many whole times the bursts look through a loop that does not change; and whether the blocks in which nothing
+// changes over are made pass by pass. tests/moody_same.cpp sets both, to hold the two ways against each other.
+#ifndef MOODY_SCAN_TIMES
+#define MOODY_SCAN_TIMES 4u
+#endif
+#ifndef MOODY_QUICK
+#define MOODY_QUICK 1
+#endif
 struct Moody {
     u32 state;                  // MOODY_OFF, MOODY_LISTENS or MOODY_PLAYS
     u32 write_at, write_part;   // listening: the ring's slot written last, and how far the head is past it (16 bits)
@@ -294,6 +304,11 @@ struct Moody {
     // sounds, each side's last frame of it, and the sound that goes in, dulled.
     u32 smear_live, smear_ran, smear_clean, smear_at[12], smear_turn[2];
     int smear_damp[2], smear_was[2], smear_low;
+    // Divisions remembered: what was divided last in each place, by what, and what it gave.
+    u32 over_n[MOODY_OVERS], over_d[MOODY_OVERS], over_q[MOODY_OVERS];
+    // The looking through the loop rests once it has been MOODY_SCAN_TIMES whole times through a loop that has not
+    // changed: for which loop that was (its first slot, its pieces' size and its clock), and how many whole times.
+    u32 scan_from_was, scan_size_was, scan_rate_was, scan_same;
 };
 
 // a + b, held at full scale.
@@ -335,6 +350,16 @@ static inline u32 moody_over(u32 n, u32 d) {
         if (r >= d) { r -= d; q |= 1u << b; }
     }
     return q;
+}
+
+// The same, remembered: most of what a block divides is what the block before divided.
+static inline u32 moody_over_kept(Moody* m, u32 which, u32 n, u32 d) {
+    if (m->over_d[which] != d || m->over_n[which] != n) {
+        m->over_n[which] = n;
+        m->over_d[which] = d;
+        m->over_q[which] = moody_over(n, d);
+    }
+    return m->over_q[which];
 }
 
 static inline int moody_held(int v, int least, int most) { return v < least ? least : v > most ? most : v; }
@@ -462,8 +487,104 @@ static inline void moody_tap_run(const short* line, u32 at, u32 size, u32 back, 
     }
 }
 
+// ---- The passes of a block in which nothing changes over: the same sums as the frame by frame loop of moody_block,
+// to the bit, each in a loop of its own that the unit's few registers hold.
+
+// A one pole low pass over a block, in place; and the same where only where it ends is wanted.
+static inline int moody_low_run(int* y, u32 smooth, int now) {
+    int keep = (int)(((u32)MOODY_ONE - smooth) >> 3), take = (int)(smooth >> 3);
+    for (u32 i = 0; i < (u32)MOODY_FRAMES; ++i) {
+        now = moody_add(moody_part(now, 12) * keep, moody_part(y[i], 12) * take);
+        y[i] = now;
+    }
+    return now;
+}
+static inline int moody_low_end(const int* y, u32 smooth, int now) {
+    if (smooth == (u32)MOODY_ONE) return y[MOODY_FRAMES - 1];
+    int keep = (int)(((u32)MOODY_ONE - smooth) >> 3), take = (int)(smooth >> 3);
+    for (u32 i = 0; i < (u32)MOODY_FRAMES; ++i) now = moody_add(moody_part(now, 12) * keep, moody_part(y[i], 12) * take);
+    return now;
+}
+
+// One side of the loop read from `slots` on, `rel` (16 bits of a slot) past it, `step` further every frame.
+static inline void moody_read_line(const int* slots, int rel, int step, int* out, u32 n) {
+    for (; n != 0; --n) {
+        const int* p = slots + (rel >> 16);
+        int half = p[0] >> 1, on = (p[1] >> 1) - half;
+        *out++ = (half + moody_part(on, 12) * (int)(((u32)rel & 0xffffu) >> 4)) * 2;
+        rel += step;
+    }
+}
+// The same, each frame times its share, put into `out` or added to it.
+static inline void moody_read_share(const int* slots, u32 rel, u32 step, const u32* share, int* out, u32 n, u32 more) {
+    if (more) {
+        for (; n != 0; --n) {
+            const int* p = slots + (rel >> 16);
+            int half = p[0] >> 1, on = (p[1] >> 1) - half;
+            int y = (half + moody_part(on, 12) * (int)((rel & 0xffffu) >> 4)) * 2;
+            *out = moody_add(*out, moody_times(y, *share++));
+            ++out;
+            rel += step;
+        }
+    } else {
+        for (; n != 0; --n) {
+            const int* p = slots + (rel >> 16);
+            int half = p[0] >> 1, on = (p[1] >> 1) - half;
+            int y = (half + moody_part(on, 12) * (int)((rel & 0xffffu) >> 4)) * 2;
+            *out++ = moody_times(y, *share++);
+            rel += step;
+        }
+    }
+}
+
+// A place in the loop, `far` (16 bits of a slot) further, round the loop's ends. Answers whether it came round.
+static inline u32 moody_go(int* at, u32* part, int far, int length) {
+    int f = (int)*part + far, a = *at + (f >> 16);
+    u32 round = 0;
+    while (a >= length) { a -= length; round = 1; }
+    while (a < 0) { a += length; round = 1; }
+    *at = a;
+    *part = (u32)f & 0xffffu;
+    return round;
+}
+
+// `n` frames of one grain, from its place on; its place moves.
+static inline void moody_grain_run(const int* ring, u32 start, u32 length, u32 fade, int* at, u32* part, u32 step, u32* share, int* left, int* right, u32 n, u32 more) {
+    u32 place = ((u32)*at << 16) | *part, last = place + step * (n - 1u), limit = length << 16, full = (u32)MOODY_ONE << (fade + 1u);
+    u32 slot = (start + (u32)*at) & (u32)MOODY_MASK;
+    // Away from the loop's ends and the ring's: nothing to look at frame by frame.
+    if (place >= full && last >= place && limit - last >= full && limit - last <= limit - place && slot + (step * n >> 16) + 2u < (u32)MOODY_SLOTS) {
+        moody_read_share(ring + slot, *part, step, share, left, n, more);
+        moody_read_share(ring + MOODY_SLOTS + slot, *part, step, share, right, n, more);
+        moody_go(at, part, (int)(step * n), (int)length);
+        return;
+    }
+    int a = *at;
+    u32 p = *part;
+    const int* ring_right = ring + MOODY_SLOTS;
+    for (u32 i = 0; i < n; ++i) {
+        u32 here = ((u32)a << 16) | p, left_over = limit - here;
+        u32 edge = (here < left_over ? here : left_over) >> (fade + 1u);
+        if (edge > (u32)MOODY_ONE) edge = MOODY_ONE;
+        u32 heard = (share[i] * edge) >> 15, t = p >> 1;
+        u32 s = (start + (u32)a) & (u32)MOODY_MASK, next = (s + 1u) & (u32)MOODY_MASK;
+        int l = moody_times(moody_between(ring[s], ring[next], t), heard), r = moody_times(moody_between(ring_right[s], ring_right[next], t), heard);
+        left[i] = more ? moody_add(left[i], l) : l;
+        right[i] = more ? moody_add(right[i], r) : r;
+        p += step;
+        a += (int)(p >> 16);
+        p &= 0xffffu;
+        if (a >= (int)length) a -= (int)length;
+    }
+    *at = a;
+    *part = p;
+}
+
 // One block: `frames` frames of both sides, changed in place. `ring` is the working memory, MOODY_BYTES of it, all 0
 // at first: the left side's slots, then the right side's, then the smear's delays.
+#if defined(__bfin__)
+__attribute__((always_inline))   // so that the pack's `apart` is known in it, and the arrays that needs not are left out
+#endif
 static inline void moody_block(Moody* m, int* ring, const MoodyKnobs* k, int* left, int* right, u32 frames) {
     u32 clock = (u32)moody_held(k->clock, 0, MOODY_CLOCKS - 1);
     u32 rate = MOODY_RATE[clock], smooth = MOODY_SMOOTH[clock];
@@ -659,14 +780,14 @@ static inline void moody_block(Moody* m, int* ring, const MoodyKnobs* k, int* le
     // grain may begin, in slots: an eighth of what it reads, times how slow the head is, squared.
     // In time, a grain begins every note chosen (a life is two of them), halved until a life is no more than half
     // the loop's time.
-    u32 grain_most = moody_over((length >> 2) << 16, rate);
+    u32 grain_most = moody_over_kept(m, 0u, (length >> 2) << 16, rate);
     u32 grain_frames = moody_grain(grain_most, k->grain);
     if (period && stretch) {
         u32 life = ((period >> 8) * MOODY_NOTE[moody_held(k->grain_note, 0, MOODY_NOTES - 1)]) >> 7;
         while (life > 2u * grain_most + (grain_most >> 6) && life >= 2u * (u32)MOODY_GRAIN_LEAST) life >>= 1;   // half of it to the frame is
         grain_frames = life < (u32)MOODY_GRAIN_LEAST ? (u32)MOODY_GRAIN_LEAST : life;
     }
-    u32 phase_step = moody_over(0x80000000u, grain_frames) << 1;
+    u32 phase_step = moody_over_kept(m, 1u, 0x80000000u, grain_frames) << 1;
     u32 off = moody_size((int)MOODY_ONE - amount);
     u32 bend = off >= 16384u ? (u32)MOODY_ONE : off << 1;
     u32 slow = (u32)MOODY_ONE - (amount_size > (u32)MOODY_ONE ? (u32)MOODY_ONE : amount_size);
@@ -678,9 +799,15 @@ static inline void moody_block(Moody* m, int* ring, const MoodyKnobs* k, int* le
     u32 step_frames = (u32)MOODY_STEP_LEAST << 8, count = m->burst_count;
     if (burst) {
         u32 piece_slots = length >> 8;
-        if (piece_slots != 0 && m->state == (u32)MOODY_PLAYS) {
+        if (m->dub || m->dub_gain != 0 || from != m->scan_from_was || piece_slots != m->scan_size_was || rate != m->scan_rate_was || m->scan_first) {
+            m->scan_from_was = from;
+            m->scan_size_was = piece_slots;
+            m->scan_rate_was = rate;
+            m->scan_same = 0;
+        }
+        if (piece_slots != 0 && m->state == (u32)MOODY_PLAYS && m->scan_same < (u32)MOODY_SCAN_TIMES) {
             // Rises less than a tenth of a second apart are one sound (4 pieces at the least, 32 at the most).
-            u32 near = (u32)moody_held((int)moody_over(4410u * (rate >> 4), piece_slots << 12), 4, 32) * piece_slots;
+            u32 near = (u32)moody_held((int)moody_over_kept(m, 4u, 4410u * (rate >> 4), piece_slots << 12), 4, 32) * piece_slots;
             // With the dirt or the smear on, the looking goes at half its speed: the three together are the most
             // a block has to do.
             u32 slots_left = m->scan_first ? (u32)MOODY_SCAN << 1 : (u32)MOODY_SCAN;
@@ -764,6 +891,7 @@ static inline void moody_block(Moody* m, int* ring, const MoodyKnobs* k, int* le
                     m->burst_peak = m->scan_peak;
                     m->scan_peak = m->scan_count = 0;
                     m->scan_first = 0;
+                    ++m->scan_same;
                 }
                 m->scan_piece = piece;
             }
@@ -773,8 +901,8 @@ static inline void moody_block(Moody* m, int* ring, const MoodyKnobs* k, int* le
         // In time, a step is the note chosen: the further up, the shorter.
         if (period) step_frames = (period >> 8) * MOODY_NOTE[MOODY_NOTES - 1 - moody_held(k->step_note, 0, MOODY_NOTES - 1)];
         else {
-            u32 halves = moody_over(length << 15, rate), rest = (length << 15) - halves * rate;
-            u32 loop_frames = (halves << 9) + moody_over(rest << 9, rate);
+            u32 halves = moody_over_kept(m, 5u, length << 15, rate), rest = (length << 15) - halves * rate;
+            u32 loop_frames = (halves << 9) + moody_over_kept(m, 6u, rest << 9, rate);
             u32 slower = (u32)(MOODY_PERCENT - moody_held(k->pace, 0, MOODY_PERCENT)), doubles = 0;
             while (slower >= 25u) { slower -= 25u; ++doubles; }
             u32 quarter = loop_frames >> 5;
@@ -852,8 +980,8 @@ static inline void moody_block(Moody* m, int* ring, const MoodyKnobs* k, int* le
     int dry_left[MOODY_FRAMES], dry_right[MOODY_FRAMES];
 
     // How far into a frame a slot is passed: the way to it times 2^31 / the way of the whole frame, in 32768ths.
-    u32 rate_over = moody_over(0x80000000u, rate);
-    u32 step_over = step_size >= 16u ? moody_over(0x80000000u, step_size) : 0u;
+    u32 rate_over = moody_over_kept(m, 2u, 0x80000000u, rate);
+    u32 step_over = step_size >= 16u ? moody_over_kept(m, 3u, 0x80000000u, step_size) : 0u;
 
     // The mix: the loop's share, and the sound's what is left of one, for as long as it is switched on.
     u32 mix = (u32)moody_held(k->mix, 0, MOODY_PERCENT);
@@ -879,7 +1007,184 @@ static inline void moody_block(Moody* m, int* ring, const MoodyKnobs* k, int* le
     u32 wrapped = 0;
     u32 limit = length << 16;                             // the loop's end as a place (0 for all the ring: it comes round)
 
-    for (u32 i = 0; i < frames; ++i) {
+    // Most blocks: nothing comes up or goes down in them but the grains' own shares, and nothing is added to the loop.
+    // They are made pass by pass (above); all others frame by frame (below). Both give the same, to the bit.
+    u32 quick = 0;
+    if (MOODY_QUICK && apart && frames == (u32)MOODY_FRAMES) {
+        if (state == (u32)MOODY_LISTENS && play_gain == 0) quick = 1;
+        else if (state == (u32)MOODY_PLAYS && play_gain == (u32)MOODY_ONE && !dub && dub_gain == 0 && grain_gain == grain_goal) quick = 2;
+    }
+    if (quick) {                                          // the sound's share, at the block's end
+        u32 far = (u32)MOODY_RAMP * (u32)MOODY_FRAMES;
+        cut = cut < cut_goal ? (cut + far > cut_goal ? cut_goal : cut + far) : cut > cut_goal + far ? cut - far : cut_goal;
+    }
+    if (quick == 1u) {
+        int was_left = in_left, was_right = in_right;
+        if (smooth != (u32)MOODY_ONE) {
+            in_left = moody_low_run(left, smooth, in_left);
+            in_right = moody_low_run(right, smooth, in_right);
+        } else {
+            in_left = left[MOODY_FRAMES - 1];
+            in_right = right[MOODY_FRAMES - 1];
+        }
+        u32 begun = write_part;
+        for (u32 side = 0; side < 2u; ++side) {
+            int* slots = side ? ring_right : ring_left;
+            int* sound = side ? right : left;
+            int was = side ? was_right : was_left;
+            u32 slot = write_at, p = begun;
+            for (u32 i = 0; i < (u32)MOODY_FRAMES; ++i) {
+                int now = sound[i];
+                u32 f = p + rate;
+                for (u32 way = 65536u; way <= f; way += 65536u) {
+                    slot = (slot + 1u) & (u32)MOODY_MASK;
+                    slots[slot] = moody_between(was, now, ((way - p) * rate_over) >> 16);
+                }
+                p = f & 0xffffu;
+                was = now;
+                sound[i] = 0;
+            }
+        }
+        u32 gone = begun + rate * (u32)MOODY_FRAMES;
+        write_at = (write_at + (gone >> 16)) & (u32)MOODY_MASK;
+        write_part = gone & 0xffffu;
+        filled += gone >> 16;
+        if (filled > (u32)MOODY_SLOTS) filled = MOODY_SLOTS;
+    } else if (quick == 2u) {
+        in_left = moody_low_end(left, smooth, in_left);
+        in_right = moody_low_end(right, smooth, in_right);
+        if (grain_goal == 0) {                            // the tape
+            int far = step * (int)MOODY_FRAMES, reach = ((int)part + far) >> 16;
+            int first = at + (reach < 0 ? reach : 0) - 1, last = at + (reach > 0 ? reach : 0) + 1;
+            u32 slot = (start + (u32)at) & (u32)MOODY_MASK;
+            int low_slot = (int)slot + first - at, high_slot = (int)slot + last - at;
+            if (first >= (int)fade_slots && last + (int)fade_slots < (int)length && low_slot >= 0 && high_slot + 1 < (int)MOODY_SLOTS) {
+                moody_read_line(ring_left + slot, (int)part, step, left, MOODY_FRAMES);
+                moody_read_line(ring_right + slot, (int)part, step, right, MOODY_FRAMES);
+                at += reach;
+                part = (u32)((int)part + far) & 0xffffu;
+            } else {
+                for (u32 i = 0; i < (u32)MOODY_FRAMES; ++i) {
+                    u32 s = (start + (u32)at) & (u32)MOODY_MASK, next = (s + 1u) & (u32)MOODY_MASK, t = part >> 1;
+                    u32 edge = MOODY_ONE;
+                    if ((u32)at < fade_slots) edge = (((u32)at << 16) | part) >> (fade + 1u);
+                    else if (length - (u32)at <= fade_slots) edge = (((length - (u32)at) << 16) - part) >> (fade + 1u);
+                    left[i] = moody_times(moody_between(ring_left[s], ring_left[next], t), edge);
+                    right[i] = moody_times(moody_between(ring_right[s], ring_right[next], t), edge);
+                    int f = (int)part + step;
+                    at += f >> 16;
+                    part = (u32)f & 0xffffu;
+                    if (at >= (int)length) { at -= (int)length; wrapped = 1; }
+                    else if (at < 0) { at += (int)length; wrapped = 1; }
+                }
+            }
+        } else {                                          // the grains, or the bursts' voices: from one that begins to the next
+            // Work, not on the stack (the audio thread has little): the last of the memory, which the smear's
+            // delays do not reach.
+            u32* const work = (u32*)ring + (MOODY_BYTES >> 2) - 2 * MOODY_FRAMES;
+            u32* const share[2] = { work, work + MOODY_FRAMES };
+            u32 done = 0;
+            while (done < (u32)MOODY_FRAMES) {
+                u32 n = 0, most = (u32)MOODY_FRAMES - done, begins = 0;
+                if (burst) {
+                    if (burst_left != 0 && burst_left < most) most = burst_left;   // the step after these frames
+                    if (burst_left == 0) most = 1;        // the next step comes with this frame
+                    u32 falls = burst_sound != 0 && burst_sound <= most ? 1u : 0u;
+                    if (falls) most = burst_sound;
+                    n = most;
+                    for (u32 g = 0; g < 2u; ++g) {
+                        u32 v = voice[g], to = voice_goal[g];
+                        u32* out = share[g];
+                        for (u32 i = 0; i < n; ++i) {
+                            v = v < to ? v + (u32)MOODY_VOICE_RAMP : v > to ? v - (u32)MOODY_VOICE_RAMP : v;
+                            out[i] = v;
+                        }
+                        voice[g] = v;
+                    }
+                } else {
+                    u32* one = share[0];
+                    u32* two = share[1];
+                    u32 before;
+                    do {
+                        u32 up = (phase ^ (u32)((int)phase >> 31)) >> 16;
+                        u32 more = (bend * ((up * ((u32)MOODY_ONE - up)) >> 15)) >> 15;
+                        *one++ = up + more;
+                        *two++ = (u32)MOODY_ONE - up + more;
+                        before = phase;
+                        phase += phase_step;
+                        ++n;
+                    } while (n < most && (int)(before ^ phase) >= 0);
+                    begins = (int)(before ^ phase) < 0 ? 1u + (phase < before ? 0u : 1u) : 0u;
+                }
+                // Too quiet to be heard is not read: a burst's voice that rests.
+                for (u32 g = 0; g < 2u; ++g) {
+                    if (burst && voice[g] == 0 && share[g][0] == 0) {
+                        moody_go(&grain_at[g], &grain_part[g], (int)(grain_rate[g] * n), (int)length);
+                        if (g == 0) for (u32 i = done; i < done + n; ++i) left[i] = right[i] = 0;
+                    } else moody_grain_run(ring, start, length, fade, &grain_at[g], &grain_part[g], grain_rate[g], share[g], left + done, right + done, n, g);
+                }
+                wrapped |= moody_go(&at, &part, step * (int)n, (int)length);
+                done += n;
+                if (burst) {
+                    if (burst_left == 0) {
+                        if (++burst_step >= count) burst_step = 0;
+                        u32 sound = burst_step, speed_now = rate, wild = 0;
+                        if (wild_owed | wild_held) {
+                            seed = seed * 1664525u + 1013904223u;
+                            u32 chance = seed >> 16, pitch = (chance >> 8) & 3u;
+                            sound = ((chance & 255u) * count) >> 8;
+                            speed_now = pitch == 0 ? rate >> 1 : pitch == 1 ? rate + (rate >> 1) : pitch == 2 ? rate << 1 : rate;
+                            wild_owed = 0;
+                            wild = pitch + 1u;
+                        }
+                        m->burst_now = sound;
+                        m->burst_wild = wild;
+                        ++m->burst_beats;
+                        u32 begin = m->burst_at[sound], end = sound + 1u < count ? m->burst_at[sound + 1u] : length;
+                        if (begin >= length) begin = 0;
+                        if (end > length || end <= begin) end = length;
+                        u32 early = (((u32)MOODY_VOICE_FRAMES * speed_now) >> 16) + 1u;
+                        u32 sound_frames = moody_over((end - begin + early) << 12, speed_now >> 4);
+                        begin = begin >= early ? begin - early : begin + length - early;
+                        burst_voice ^= 1u;
+                        grain_at[burst_voice] = begin < length ? (int)begin : 0;
+                        grain_part[burst_voice] = 0;
+                        grain_rate[burst_voice] = speed_now;
+                        voice_goal[burst_voice] = MOODY_ONE;
+                        voice_goal[burst_voice ^ 1u] = 0;
+                        burst_sound = sound_frames > 2u * (u32)MOODY_VOICE_FRAMES ? sound_frames - (u32)MOODY_VOICE_FRAMES : (u32)MOODY_VOICE_FRAMES;
+                        burst_part += step_frames;
+                        burst_left = burst_part >> 8;
+                        burst_part &= 255u;
+                    }
+                    burst_left -= n;
+                    if (burst_sound != 0) { burst_sound -= n; if (burst_sound == 0) voice_goal[burst_voice] = 0; }
+                } else {
+                    if (stretch) moody_go(&stretch_at, &stretch_part, head_step * (int)n, (int)length);
+                    if (begins) {
+                        u32 g = begins - 1u;
+                        seed = seed * 1664525u + 1013904223u;
+                        int begin = (stretch ? stretch_at : at) + (int)(((seed >> 16) * stray) >> 16);
+                        if (begin >= (int)length) begin -= (int)length;
+                        grain_at[g] = begin;
+                        grain_part[g] = stretch ? stretch_part : part;
+                    }
+                }
+            }
+        }
+        if (smooth != (u32)MOODY_ONE) {
+            out_left = moody_low_run(left, smooth, out_left);
+            out_right = moody_low_run(right, smooth, out_right);
+        } else {
+            out_left = left[MOODY_FRAMES - 1];
+            out_right = right[MOODY_FRAMES - 1];
+        }
+        if (!colour) {
+            for (u32 i = 0; i < (u32)MOODY_FRAMES; ++i) left[i] = moody_times(left[i], wet);
+            for (u32 i = 0; i < (u32)MOODY_FRAMES; ++i) right[i] = moody_times(right[i], wet);
+        }
+    }
+    if (!quick) for (u32 i = 0; i < frames; ++i) {
         int xl = left[i], xr = right[i];
         int was_left = in_left, was_right = in_right;
         if (smooth == (u32)MOODY_ONE) {

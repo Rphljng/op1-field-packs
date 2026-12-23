@@ -77,6 +77,22 @@ Before that, at the third call within a second over 126,000, the pack lets go of
 were not on, of the way of playing (the plain tape again), and says so on the page. While shift is held a line at
 the page's top says the cycles of the last second, and the tempo the base says.
 
+Blocks in which nothing changes over (no fade, nothing added to the loop) are made pass by pass, all others frame
+by frame. On another unit the two ways took turns, a second each, on the same loop, base 85. Cycles a block of the
+looper's own work, the mean and the most, frame by frame and then pass by pass:
+
+| | Frame by frame | Pass by pass |
+| --- | --- | --- |
+| Listening | 15,400 (30,500) | 11,800 (19,400) |
+| Tape | 21,900 (38,500) | 13,300 (20,300) |
+| Tape, dirt 80 and smear 48 | 47,500 (67,000) | 37,600 (44,300) |
+| Stretched, dirt 80 and smear 48 | 77,400 (113,400) | 49,800 (60,900) |
+| Bursts, dirt 80 and smear 48 | 88,600 (119,300) | 45,000 (63,700) |
+| The tape added to, dirt 80 and smear 48 | 51,000 (72,100) | 51,600 (70,900) |
+
+Bursts also cost less because the looking through the loop rests once it has been four whole times through a loop
+that has not changed.
+
 ## Building and checking
 
 ```bash
@@ -90,7 +106,14 @@ makes `out/moody.pack` (see the top of this repository for what that needs). The
 c++ -std=c++11 -O2 -Wall -Werror -o /tmp/moody_test tests/moody_test.cpp && /tmp/moody_test
 ```
 
-runs its checks (219 of them), `python3 -I tests/moody_listen.py` writes pieces to listen to and
+runs its checks (219 of them),
+
+```bash
+c++ -std=c++11 -O2 -Wall -Werror -o /tmp/moody_same tests/moody_same.cpp && /tmp/moody_same
+```
+
+holds the blocks made pass by pass against the same made frame by frame, to the bit (a change to the one way is to
+be made to the other), `python3 -I tests/moody_listen.py` writes pieces to listen to and
 `python3 -I tests/moody_look.py` pictures of the page, both into `listen/`. `moody_art.py` makes `moody_art.h`
 (the page's digits, letters and tables) and `moody_icon.py` the picture for the install page.
 
